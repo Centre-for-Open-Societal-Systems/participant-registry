@@ -3,7 +3,7 @@
 # demo users needed to run the DA Registry locally. Safe to re-run.
 #
 # Trimmed from openg2p-developer's multi-product keycloak-init.sh down to
-# just what da-registry needs: the IAM SSO client, the DA staff
+# just what participant-registry needs: the IAM SSO client, the DA staff
 # portal client + its roles, the AWE admin client + resolver, and three
 # demo users (staff, plus the two AWE approvers seeded in awe_meta_data).
 set -euo pipefail
@@ -250,7 +250,7 @@ ensure_dev_user() {
     "Developer"
 
   for role in "${REGISTRY_STAFF_CLIENT_ROLES[@]}"; do
-    assign_client_role "${KEYCLOAK_DEV_USER}" "da-registry-staff-portal" "${role}"
+    assign_client_role "${KEYCLOAK_DEV_USER}" "participant-registry-staff-portal" "${role}"
   done
 
   assign_client_role "${KEYCLOAK_DEV_USER}" "awe-admin-portal" "AWE_ADMIN"
@@ -272,7 +272,7 @@ ensure_staff_admin_user() {
     "Admin"
 
   for role in "${REGISTRY_STAFF_CLIENT_ROLES[@]}"; do
-    assign_client_role "${KEYCLOAK_STAFF_ADMIN_USER}" "da-registry-staff-portal" "${role}"
+    assign_client_role "${KEYCLOAK_STAFF_ADMIN_USER}" "participant-registry-staff-portal" "${role}"
   done
 
   assign_client_role "${KEYCLOAK_STAFF_ADMIN_USER}" "awe-admin-portal" "AWE_ADMIN"
@@ -291,7 +291,7 @@ ensure_awe_approver_users() {
 
   for username in alex.carter nina.patel; do
     for role in "${AWE_APPROVER_ROLES[@]}"; do
-      assign_client_role "${username}" "da-registry-staff-portal" "${role}"
+      assign_client_role "${username}" "participant-registry-staff-portal" "${role}"
     done
   done
 }
@@ -304,13 +304,13 @@ ensure_awe_approver_users() {
 KEYCLOAK_DA_DEMO_PASSWORD="${KEYCLOAK_DA_DEMO_PASSWORD:-pass}"
 ensure_da_demo_users() {
   ensure_user "da.officer" "${KEYCLOAK_DA_DEMO_PASSWORD}" "da.officer@localhost" "Intake" "Officer"
-  assign_client_role "da.officer" "da-registry-staff-portal" "Intake Officer"
-  assign_client_role "da.officer" "da-registry-staff-portal" "Data Editor"
+  assign_client_role "da.officer" "participant-registry-staff-portal" "Intake Officer"
+  assign_client_role "da.officer" "participant-registry-staff-portal" "Data Editor"
   ensure_user "da.validator" "${KEYCLOAK_DA_DEMO_PASSWORD}" "da.validator@localhost" "Woreda" "Validator"
-  assign_client_role "da.validator" "da-registry-staff-portal" "Intake Validator"
-  assign_client_role "da.validator" "da-registry-staff-portal" "Data Validator"
+  assign_client_role "da.validator" "participant-registry-staff-portal" "Intake Validator"
+  assign_client_role "da.validator" "participant-registry-staff-portal" "Data Validator"
   ensure_user "da.approver" "${KEYCLOAK_DA_DEMO_PASSWORD}" "da.approver@localhost" "Operations" "Approver"
-  assign_client_role "da.approver" "da-registry-staff-portal" "Operations Administrator"
+  assign_client_role "da.approver" "participant-registry-staff-portal" "Operations Administrator"
 }
 
 ensure_awe_clients() {
@@ -348,7 +348,7 @@ ensure_realm
 # every run, so a realm made before this gets it too.
 echo "[keycloak-init] Pointing the realm's email at the local mail catcher (${KEYCLOAK_SMTP_HOST:-mailpit}) ..."
 "${KCADM}" update "realms/${KEYCLOAK_REALM}" \
-  -s "smtpServer={\"host\":\"${KEYCLOAK_SMTP_HOST:-mailpit}\",\"port\":\"${KEYCLOAK_SMTP_PORT:-1025}\",\"from\":\"noreply@da-registry.local\",\"fromDisplayName\":\"DA registry (local)\",\"auth\":\"false\",\"ssl\":\"false\",\"starttls\":\"false\"}"
+  -s "smtpServer={\"host\":\"${KEYCLOAK_SMTP_HOST:-mailpit}\",\"port\":\"${KEYCLOAK_SMTP_PORT:-1025}\",\"from\":\"noreply@participant-registry.local\",\"fromDisplayName\":\"DA registry (local)\",\"auth\":\"false\",\"ssl\":\"false\",\"starttls\":\"false\"}"
 
 echo "[keycloak-init] Ensuring OIDC clients in realm '${KEYCLOAK_REALM}' ..."
 
@@ -366,7 +366,7 @@ ensure_client "iam-staff-portal" \
   -s 'webOrigins=["+"]' \
   -s "attributes=${IAM_CLIENT_ATTRIBUTES}"
 
-ensure_client "da-registry-staff-portal" \
+ensure_client "participant-registry-staff-portal" \
   -s enabled=true \
   -s publicClient=true \
   -s standardFlowEnabled=true \
@@ -377,7 +377,7 @@ ensure_client "da-registry-staff-portal" \
 # The DA registry services (staff API, partner API, celery) read geo levels and
 # code lists from the Master Data API with this client's token (client
 # credentials), as the livestock registry does on platform 1.2.
-ensure_client "da-registry-backend" \
+ensure_client "participant-registry-backend" \
   -s enabled=true \
   -s publicClient=false \
   -s secret="${KEYCLOAK_DA_BACKEND_CLIENT_SECRET}" \
@@ -386,11 +386,11 @@ ensure_client "da-registry-backend" \
   -s directAccessGrantsEnabled=false
 
 # The celery worker creates a Keycloak account for each person in the DA
-# register with this client (da-extension keycloak_users.py): it may manage
+# register with this client (participant-extension keycloak_users.py): it may manage
 # users and look up clients for their roles, and the account carries the
 # record's id in an attribute of the user profile.
 for role in manage-users view-users query-users view-clients; do
-  assign_realm_management_role "service-account-da-registry-backend" "${role}"
+  assign_realm_management_role "service-account-participant-registry-backend" "${role}"
 done
 ensure_user_profile_attribute "da_record_id" "Development agent record"
 
@@ -399,7 +399,7 @@ ensure_awe_clients
 ensure_da_demo_users
 
 for role in "${REGISTRY_STAFF_CLIENT_ROLES[@]}"; do
-  ensure_client_role "da-registry-staff-portal" "${role}"
+  ensure_client_role "participant-registry-staff-portal" "${role}"
 done
 
 # DA Services (Frappe) calls the registry's staff API server to server with this
@@ -420,28 +420,28 @@ ensure_client "da-services-backend" \
   -s serviceAccountsEnabled=true \
   -s standardFlowEnabled=false \
   -s directAccessGrantsEnabled=false
-assign_client_role "service-account-da-services-backend" "da-registry-staff-portal" "Intake Officer"
-assign_client_role "service-account-da-services-backend" "da-registry-staff-portal" "Data Editor"
-assign_client_role "service-account-da-services-backend" "da-registry-staff-portal" "Integration Manager"
+assign_client_role "service-account-da-services-backend" "participant-registry-staff-portal" "Intake Officer"
+assign_client_role "service-account-da-services-backend" "participant-registry-staff-portal" "Data Editor"
+assign_client_role "service-account-da-services-backend" "participant-registry-staff-portal" "Integration Manager"
 # The db-seed sample loader submits the pack's sample DAs through the intake
 # API with the backend client's service account (docker/db-seed/load_sample_data.py).
-assign_client_role "service-account-da-registry-backend" "da-registry-staff-portal" "Intake Officer"
+assign_client_role "service-account-participant-registry-backend" "participant-registry-staff-portal" "Intake Officer"
 
 # DA Services roles -> DA registry roles (docs/rbac-registry-roles.md).
 # A DA Services user is put in the group of their role; the group carries the
 # registry roles. Where a user may act (their Woreda / Zone / Region) is a
 # separate DP_ data-policy role (scripts/da-scope-local.sh).
 echo "[keycloak-init] Ensuring DA Services role groups ..."
-ensure_group_with_client_roles "DA Services - Development Agent" "da-registry-staff-portal" \
+ensure_group_with_client_roles "DA Services - Development Agent" "participant-registry-staff-portal" \
   "Data Editor"
-ensure_group_with_client_roles "DA Services - Supervisor" "da-registry-staff-portal" \
+ensure_group_with_client_roles "DA Services - Supervisor" "participant-registry-staff-portal" \
   "Intake Officer" "Intake Validator" "Data Editor" "Data Validator" "Data Supervisor"
-ensure_group_with_client_roles "DA Services - Executive" "da-registry-staff-portal" \
+ensure_group_with_client_roles "DA Services - Executive" "participant-registry-staff-portal" \
   "Data Supervisor"
-ensure_group_with_client_roles "DA Services - OAN Administrator" "da-registry-staff-portal" \
+ensure_group_with_client_roles "DA Services - OAN Administrator" "participant-registry-staff-portal" \
   "Operations Administrator" "Intake Officer" "Intake Validator" "Data Editor" "Data Validator" "Data Supervisor"
 # No registry roles: Communications Officers do not see DA records.
-ensure_group_with_client_roles "DA Services - Communications Officer" "da-registry-staff-portal"
+ensure_group_with_client_roles "DA Services - Communications Officer" "participant-registry-staff-portal"
 
 ensure_dev_user
 ensure_staff_admin_user

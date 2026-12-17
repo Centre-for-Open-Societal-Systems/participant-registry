@@ -1,6 +1,6 @@
 name: da-openg2p
 
-# Compose project "da-openg2p" (not "da-registry", which the Frappe DA
+# Compose project "da-openg2p" (not "participant-registry", which the Frappe DA
 # Service dev stack already uses).
 #
 # Self-contained local dev stack for the DA (Development Agent) Registry:
@@ -30,7 +30,7 @@ services:
   # ---------------------------------------------------------------- infra --
   postgres:
     image: postgres:16
-    container_name: da-registry-postgres
+    container_name: participant-registry-postgres
     # Default max_connections=100 gets exhausted with 6+ services each
     # pooling connections (staff-api, partner-api, celery x2, master-data,
     # iam) plus AWE — bump it so a connection-pool spike doesn't lock out
@@ -55,14 +55,14 @@ services:
   # here and is never delivered. Read it at http://localhost:8025.
   mailpit:
     image: axllent/mailpit:v1.21
-    container_name: da-registry-mailpit
+    container_name: participant-registry-mailpit
     ports:
       - "${MAILPIT_PORT:-8025}:8025"
     restart: unless-stopped
 
   redis:
     image: redis:7-alpine
-    container_name: da-registry-redis
+    container_name: participant-registry-redis
     ports:
       - "${REDIS_PORT:-6389}:6379"
     healthcheck:
@@ -74,7 +74,7 @@ services:
 
   minio:
     image: quay.io/minio/minio:latest
-    container_name: da-registry-minio
+    container_name: participant-registry-minio
     command: server /data --address ":9010" --console-address ":9011"
     # Presigned document URLs (attachments) are
     # signed by the API against the same endpoint it uploads through, and the
@@ -104,7 +104,7 @@ services:
 
   minio-init:
     image: quay.io/minio/mc:latest
-    container_name: da-registry-minio-init
+    container_name: participant-registry-minio-init
     depends_on:
       minio:
         condition: service_healthy
@@ -127,7 +127,7 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.0.8
     platform: linux/amd64
-    container_name: da-registry-keycloak
+    container_name: participant-registry-keycloak
     command: start-dev --import-realm
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
@@ -151,7 +151,7 @@ services:
   keycloak-init:
     image: quay.io/keycloak/keycloak:26.0.8
     platform: linux/amd64
-    container_name: da-registry-keycloak-init
+    container_name: participant-registry-keycloak-init
     depends_on:
       keycloak:
         condition: service_healthy
@@ -183,7 +183,7 @@ services:
   id-generator:
     image: ${ID_GENERATOR_IMAGE:-openg2p/openg2p-id-generator:1.1.2}
     platform: linux/amd64
-    container_name: da-registry-id-generator
+    container_name: participant-registry-id-generator
     depends_on:
       postgres:
         condition: service_healthy
@@ -212,7 +212,7 @@ services:
   # ------------------------------------------------------------- IAM / AWE --
   iam-staff-api:
     image: ${IAM_STAFF_PORTAL_API_IMAGE:-openg2p/iam-staff-portal-api:1.4.2}
-    container_name: da-registry-iam-staff-api
+    container_name: participant-registry-iam-staff-api
     extra_hosts:
       - "localhost:host-gateway"
     depends_on:
@@ -260,7 +260,7 @@ services:
   # Service name must be `awe` — the AWE UI's nginx proxies /v1/awe/ to awe:8000.
   awe:
     image: ${AWE_API_IMAGE:-openg2p/openg2p-awe:1.2.2}
-    container_name: da-registry-awe-api
+    container_name: participant-registry-awe-api
     extra_hosts:
       - "localhost:host-gateway"
     depends_on:
@@ -298,7 +298,7 @@ services:
 
   awe-ui:
     image: ${AWE_UI_IMAGE:-openg2p/openg2p-awe-ui:1.2.2}
-    container_name: da-registry-awe-ui
+    container_name: participant-registry-awe-ui
     depends_on:
       awe:
         condition: service_healthy
@@ -308,7 +308,7 @@ services:
       - "${AWE_UI_PORT:-8131}:8080"
     restart: unless-stopped
 
-  # Registers the da-registry-staff-portal application's roles/permission
+  # Registers the participant-registry-staff-portal application's roles/permission
   # catalog with IAM (idempotent upsert). Without this, every logged-in user
   # gets an empty permission set and hits 403 "Access Denied" on every page,
   # regardless of their Keycloak client roles — IAM's own RBAC tables
@@ -316,13 +316,13 @@ services:
   # are entirely separate from Keycloak and start out empty.
   iam-register-da-app:
     image: ${IAM_STAFF_PORTAL_API_IMAGE:-openg2p/iam-staff-portal-api:1.4.2}
-    container_name: da-registry-iam-register-app
+    container_name: participant-registry-iam-register-app
     depends_on:
       iam-staff-api:
         condition: service_healthy
     environment:
-      REGISTRY_IAM_PAYLOAD: /opt/da-registry-iam-catalog.json
-      REGISTRY_IAM_VARIANTS: '[{"mnemonic":"da-registry-staff-portal","url":"http://localhost:${DA_REGISTRY_UI_PORT:-3101}"}]'
+      REGISTRY_IAM_PAYLOAD: /opt/participant-registry-iam-catalog.json
+      REGISTRY_IAM_VARIANTS: '[{"mnemonic":"participant-registry-staff-portal","url":"http://localhost:${DA_REGISTRY_UI_PORT:-3101}"}]'
       IAM_STAFF_DB_DRIVER: postgresql+asyncpg
       IAM_STAFF_DB_HOSTNAME: postgres
       IAM_STAFF_DB_USERNAME: ${POSTGRES_SUPERUSER:-postgres}
@@ -331,16 +331,16 @@ services:
       IAM_STAFF_DB_PORT: 5432
     volumes:
       - ./docker/local-dev/iam-register-app.py:/opt/iam-register-app.py:ro
-      - ./docker/local-dev/da-registry-iam-catalog.json:/opt/da-registry-iam-catalog.json:ro
+      - ./docker/local-dev/participant-registry-iam-catalog.json:/opt/participant-registry-iam-catalog.json:ro
     entrypoint: ["python", "/opt/iam-register-app.py"]
     restart: "no"
 
   # --------------------------------------------------------- master data --
-  da-master-data-api:
+  master-data-api:
     # Same Master Data release as the livestock registry on platform 1.2. The
     # 1.2 staff UI reads geo levels through its /geo/* API. Move it with RP_VERSION.
     image: ${MASTER_DATA_API_IMAGE:-openg2p/master-data-api:1.1.0}
-    container_name: da-registry-master-data-api
+    container_name: participant-registry-master-data-api
     depends_on:
       <<: *depends-on-infra
       iam-staff-api:
@@ -356,13 +356,13 @@ services:
       MASTER_DATA_API_DB_PORT: 5432
       MASTER_DATA_API_DB_USERNAME: ${POSTGRES_SUPERUSER:-postgres}
       MASTER_DATA_API_DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      MASTER_DATA_API_DB_DBNAME: da_master_data_db
+      MASTER_DATA_API_DB_DBNAME: master_data_db
       MASTER_DATA_API_AUTH_ENABLED: "false"
       # The registry services call this API server to server (no browser), as
       # in the livestock registry on platform 1.2.
       MASTER_DATA_API_CSRF_ENABLED: "false"
       MASTER_DATA_API_AUTH_PROVIDER_API_URL: "http://iam-staff-api:8000"
-      MASTER_DATA_API_KEYCLOAK_CLIENT_ID: da-registry-staff-portal
+      MASTER_DATA_API_KEYCLOAK_CLIENT_ID: participant-registry-staff-portal
       MASTER_DATA_API_AUTH_REDIS_URL: "redis://redis:6379/0"
       MASTER_DATA_API_AUTH_VERIFY_SSL: "false"
     ports:
@@ -379,16 +379,16 @@ services:
   # 125 zones, 1,379 woredas, 19,535 kebeles) into master-data's geo tables.
   # Without this, g2p_geo_levels/g2p_geo_level_values are empty and the
   # Location tab's geo-hierarchy widget has nothing to resolve or display.
-  da-registry-geo-seed:
+  participant-registry-geo-seed:
     image: postgres:16
-    container_name: da-registry-geo-seed
+    container_name: participant-registry-geo-seed
     depends_on:
-      da-master-data-api:
+      master-data-api:
         condition: service_healthy
     environment:
       PGHOST: postgres
       PGPORT: 5432
-      PGDATABASE: da_master_data_db
+      PGDATABASE: master_data_db
       PGUSER: ${POSTGRES_SUPERUSER:-postgres}
       PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
     volumes:
@@ -413,21 +413,21 @@ services:
   # image, or a local checkout when OPENG2P_DATA_PATH points at one (handy
   # while a data PR is not merged). The loader is on its way to openg2p-data:
   # docs/refactor/moves-to-openg2p-data/README.md.
-  da-registry-codelist-seed:
+  participant-registry-codelist-seed:
     build:
       context: .
       dockerfile: docker/local-dev/data-loaders/Dockerfile
       args:
         OPENG2P_DATA_REF: ${OPENG2P_DATA_REF:-dc7e7bf69087b4684a3608fdd4bf98100aab77a8}
-    image: da-registry-local/data-loaders:dev
-    container_name: da-registry-codelist-seed
+    image: participant-registry-local/data-loaders:dev
+    container_name: participant-registry-codelist-seed
     depends_on:
-      da-registry-geo-seed:
+      participant-registry-geo-seed:
         condition: service_completed_successfully
     environment:
       PGHOST: postgres
       PGPORT: 5432
-      PGDATABASE: da_master_data_db
+      PGDATABASE: master_data_db
       PGUSER: ${POSTGRES_SUPERUSER:-postgres}
       PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
       OPENG2P_DATA_DIR: ${OPENG2P_DATA_DIR:-/openg2p-data}
@@ -439,12 +439,12 @@ services:
     restart: "no"
 
   # -------------------------------------------------------- DA registry --
-  da-registry-staff-api:
+  participant-registry-staff-api:
     build:
       context: .
       dockerfile: docker/staff-api/Dockerfile
-    image: da-registry-local/staff-api:dev
-    container_name: da-registry-staff-api
+    image: participant-registry-local/staff-api:dev
+    container_name: participant-registry-staff-api
     extra_hosts:
       - "localhost:host-gateway"
     depends_on:
@@ -453,7 +453,7 @@ services:
         condition: service_healthy
       awe:
         condition: service_healthy
-      da-master-data-api:
+      master-data-api:
         condition: service_healthy
     environment: &staff-api-env
       REGISTRY_STAFF_PORTAL_API_APP_HOST: "0.0.0.0"
@@ -463,7 +463,7 @@ services:
       REGISTRY_STAFF_PORTAL_API_DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       REGISTRY_STAFF_PORTAL_API_DB_HOSTNAME: postgres
       REGISTRY_STAFF_PORTAL_API_DB_PORT: 5432
-      REGISTRY_STAFF_PORTAL_API_DB_DBNAME: da_registry_db
+      REGISTRY_STAFF_PORTAL_API_DB_DBNAME: participant_registry_db
       # Browser-reachable name, see the minio service. Uploads go through it
       # too (Docker DNS resolves the alias to the container).
       REGISTRY_STAFF_PORTAL_API_MINIO_ENDPOINT: "minio.localtest.me:9010"
@@ -476,16 +476,16 @@ services:
       # Master Data lists the widgets declare (attribute_id), through the Master Data API.
       REGISTRY_STAFF_PORTAL_API_VALIDATE_ATTRIBUTE_VALUES: ${VALIDATE_ATTRIBUTE_VALUES:-true}
       # Platform 1.2 reads geo hierarchy and code lists through the Master Data API.
-      REGISTRY_STAFF_PORTAL_API_MASTER_DATA_API_URL: http://da-master-data-api:8000
+      REGISTRY_STAFF_PORTAL_API_MASTER_DATA_API_URL: http://master-data-api:8000
       REGISTRY_STAFF_PORTAL_API_MASTER_DATA_TOKEN_URL: http://keycloak:8080/realms/staff/protocol/openid-connect/token
-      REGISTRY_STAFF_PORTAL_API_MASTER_DATA_CLIENT_ID: da-registry-backend
+      REGISTRY_STAFF_PORTAL_API_MASTER_DATA_CLIENT_ID: participant-registry-backend
       REGISTRY_STAFF_PORTAL_API_MASTER_DATA_CLIENT_SECRET: ${KEYCLOAK_DA_BACKEND_CLIENT_SECRET:-dev-da-backend-secret}
-      # Imports go through the two-level approval, opened with a service token (the MASTER_DATA_* client above); see da-extension .../services/import_approval_workflow.py
+      # Imports go through the two-level approval, opened with a service token (the MASTER_DATA_* client above); see participant-extension .../services/import_approval_workflow.py
       # Application reference: the platform default ends in one random digit, so two records in the same second collide (unique index) during bulk import; four digits.
       REGISTRY_STAFF_PORTAL_API_APPLICATION_REFERENCE_FORMAT: "{DATE:%Y%b%d|upper}-{SECONDS:5}-{RAND:4}"
       REGISTRY_STAFF_PORTAL_API_AUTH_ENABLED: "false"
       REGISTRY_STAFF_PORTAL_API_AUTH_PROVIDER_API_URL: "http://iam-staff-api:8000"
-      REGISTRY_STAFF_PORTAL_API_KEYCLOAK_CLIENT_ID: da-registry-staff-portal
+      REGISTRY_STAFF_PORTAL_API_KEYCLOAK_CLIENT_ID: participant-registry-staff-portal
       REGISTRY_STAFF_PORTAL_API_AUTH_REDIS_URL: "redis://redis:6379/0"
       REGISTRY_STAFF_PORTAL_API_REGISTRANT_AUTH_REDIS_URL: "redis://redis:6379/0"
       REGISTRY_STAFF_PORTAL_API_AUDIT_ENABLED: "false"
@@ -494,7 +494,7 @@ services:
       # Approval Workflow Engine (AWE) — change request + intake approvals
       REGISTRY_STAFF_PORTAL_API_AWE_ENABLED: "true"
       REGISTRY_STAFF_PORTAL_API_AWE_BASE_URL: "http://awe:8000"
-      REGISTRY_STAFF_PORTAL_API_AWE_DEFAULT_CALLBACK_URL: "http://da-registry-staff-api:8000/awe/webhooks/decision"
+      REGISTRY_STAFF_PORTAL_API_AWE_DEFAULT_CALLBACK_URL: "http://participant-registry-staff-api:8000/awe/webhooks/decision"
       REGISTRY_STAFF_PORTAL_API_AWE_CALLBACK_SECRET_ID: ${AWE_REGISTRY_CALLBACK_SECRET_ID:-00000000-0000-4000-8000-000000000001}
       REGISTRY_STAFF_PORTAL_API_AWE_CALLBACK_HMAC_SECRET: ${AWE_REGISTRY_CALLBACK_HMAC_SECRET:-dev-registry-awe-callback-secret}
     ports:
@@ -507,15 +507,15 @@ services:
       start_period: 60s
     restart: unless-stopped
 
-  da-registry-partner-api:
+  participant-registry-partner-api:
     build:
       context: .
       dockerfile: docker/partner-api/Dockerfile
-    image: da-registry-local/partner-api:dev
-    container_name: da-registry-partner-api
+    image: participant-registry-local/partner-api:dev
+    container_name: participant-registry-partner-api
     depends_on:
       <<: *depends-on-infra
-      da-registry-staff-api:
+      participant-registry-staff-api:
         condition: service_healthy
     environment:
       REGISTRY_PARTNER_API_APP_HOST: "0.0.0.0"
@@ -525,7 +525,7 @@ services:
       REGISTRY_PARTNER_API_DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       REGISTRY_PARTNER_API_DB_HOSTNAME: postgres
       REGISTRY_PARTNER_API_DB_PORT: 5432
-      REGISTRY_PARTNER_API_DB_DBNAME: da_registry_db
+      REGISTRY_PARTNER_API_DB_DBNAME: participant_registry_db
       REGISTRY_PARTNER_API_MINIO_ENDPOINT: "minio.localtest.me:9010"
       REGISTRY_PARTNER_API_MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-admin}
       REGISTRY_PARTNER_API_MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-adminsecret}
@@ -534,18 +534,18 @@ services:
       REGISTRY_PARTNER_API_MINIO_BUCKET_NAME: ${MINIO_BUCKET_NAME:-default-bucket}
       REGISTRY_PARTNER_API_TEMPLATE_BUCKET_NAME: templates
       # Platform 1.2 reads geo hierarchy and code lists through the Master Data API.
-      REGISTRY_PARTNER_API_MASTER_DATA_API_URL: http://da-master-data-api:8000
+      REGISTRY_PARTNER_API_MASTER_DATA_API_URL: http://master-data-api:8000
       REGISTRY_PARTNER_API_MASTER_DATA_TOKEN_URL: http://keycloak:8080/realms/staff/protocol/openid-connect/token
-      REGISTRY_PARTNER_API_MASTER_DATA_CLIENT_ID: da-registry-backend
+      REGISTRY_PARTNER_API_MASTER_DATA_CLIENT_ID: participant-registry-backend
       REGISTRY_PARTNER_API_MASTER_DATA_CLIENT_SECRET: ${KEYCLOAK_DA_BACKEND_CLIENT_SECRET:-dev-da-backend-secret}
       # Imports are approved through AWE (two-level) with the service token, so this
       # process needs the same AWE settings as the staff API.
       REGISTRY_PARTNER_API_AWE_ENABLED: "true"
       REGISTRY_PARTNER_API_AWE_BASE_URL: "http://awe:8000"
-      REGISTRY_PARTNER_API_AWE_DEFAULT_CALLBACK_URL: "http://da-registry-staff-api:8000/awe/webhooks/decision"
+      REGISTRY_PARTNER_API_AWE_DEFAULT_CALLBACK_URL: "http://participant-registry-staff-api:8000/awe/webhooks/decision"
       REGISTRY_PARTNER_API_AWE_CALLBACK_SECRET_ID: ${AWE_REGISTRY_CALLBACK_SECRET_ID:-00000000-0000-4000-8000-000000000001}
       REGISTRY_PARTNER_API_AWE_CALLBACK_HMAC_SECRET: ${AWE_REGISTRY_CALLBACK_HMAC_SECRET:-dev-registry-awe-callback-secret}
-      # Imports go through the two-level approval, opened with a service token (the MASTER_DATA_* client above); see da-extension .../services/import_approval_workflow.py
+      # Imports go through the two-level approval, opened with a service token (the MASTER_DATA_* client above); see participant-extension .../services/import_approval_workflow.py
       # Application reference: the platform default ends in one random digit, so two records in the same second collide (unique index) during bulk import; four digits.
       REGISTRY_PARTNER_API_APPLICATION_REFERENCE_FORMAT: "{DATE:%Y%b%d|upper}-{SECONDS:5}-{RAND:4}"
       # DCI expression search: the platform's default fields plus the DA location (names and codes), position and last_approved_at (changes since), so DA Services can filter exactly by Woreda / Kebele.
@@ -564,29 +564,29 @@ services:
       - "${DA_REGISTRY_PARTNER_API_PORT:-8106}:8000"
     restart: unless-stopped
 
-  da-registry-celery-worker:
+  participant-registry-celery-worker:
     build:
       context: .
       dockerfile: docker/celery/Dockerfile
-    image: da-registry-local/celery:dev
-    container_name: da-registry-celery-worker
+    image: participant-registry-local/celery:dev
+    container_name: participant-registry-celery-worker
     depends_on:
       <<: *depends-on-infra
       id-generator:
         condition: service_healthy
-      da-registry-staff-api:
+      participant-registry-staff-api:
         condition: service_healthy
     environment:
       CELERY_APP: openg2p_registry_celery_worker.main.celery_app
-      CELERY_OPTS: worker -Q da_registry_worker_queue --loglevel=info
+      CELERY_OPTS: worker -Q participant_registry_worker_queue --loglevel=info
       REGISTRY_CELERY_WORKERS_DB_USERNAME: ${POSTGRES_SUPERUSER:-postgres}
       REGISTRY_CELERY_WORKERS_DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       REGISTRY_CELERY_WORKERS_DB_HOSTNAME: postgres
       REGISTRY_CELERY_WORKERS_DB_PORT: 5432
-      REGISTRY_CELERY_WORKERS_DB_DBNAME: da_registry_db
+      REGISTRY_CELERY_WORKERS_DB_DBNAME: participant_registry_db
       REGISTRY_CELERY_WORKERS_CELERY_BROKER_URL: "redis://redis:6379/0"
       REGISTRY_CELERY_WORKERS_CELERY_BACKEND_URL: "redis://redis:6379/0"
-      REGISTRY_CELERY_WORKERS_WORKER_QUEUE: da_registry_worker_queue
+      REGISTRY_CELERY_WORKERS_WORKER_QUEUE: participant_registry_worker_queue
       REGISTRY_CELERY_WORKERS_BATCH_SIZE: 2000
       REGISTRY_CELERY_WORKERS_WORKER_MAX_ATTEMPTS: 5
       REGISTRY_CELERY_WORKERS_MINIO_ENDPOINT: "minio:9010"
@@ -595,12 +595,12 @@ services:
       REGISTRY_CELERY_WORKERS_MINIO_SECURE: "false"
       REGISTRY_CELERY_WORKERS_MINIO_BUCKET_NAME: templates
       # Platform 1.2 reads geo hierarchy and code lists through the Master Data API.
-      REGISTRY_CELERY_WORKERS_MASTER_DATA_API_URL: http://da-master-data-api:8000
+      REGISTRY_CELERY_WORKERS_MASTER_DATA_API_URL: http://master-data-api:8000
       REGISTRY_CELERY_WORKERS_MASTER_DATA_TOKEN_URL: http://keycloak:8080/realms/staff/protocol/openid-connect/token
-      REGISTRY_CELERY_WORKERS_MASTER_DATA_CLIENT_ID: da-registry-backend
+      REGISTRY_CELERY_WORKERS_MASTER_DATA_CLIENT_ID: participant-registry-backend
       REGISTRY_CELERY_WORKERS_MASTER_DATA_CLIENT_SECRET: ${KEYCLOAK_DA_BACKEND_CLIENT_SECRET:-dev-da-backend-secret}
       # A Keycloak account for each person in the register, made by the worker
-      # with the client above (da-extension keycloak_users.py). Keycloak mails
+      # with the client above (participant-extension keycloak_users.py). Keycloak mails
       # each new account a link to set its own password; locally the mail goes
       # to the mail catcher (mailpit, http://localhost:8025) and nowhere else.
       DA_KEYCLOAK_USERS_ENABLED: ${DA_KEYCLOAK_USERS_ENABLED:-true}
@@ -610,10 +610,10 @@ services:
       # process needs the same AWE settings as the staff API.
       REGISTRY_CELERY_WORKERS_AWE_ENABLED: "true"
       REGISTRY_CELERY_WORKERS_AWE_BASE_URL: "http://awe:8000"
-      REGISTRY_CELERY_WORKERS_AWE_DEFAULT_CALLBACK_URL: "http://da-registry-staff-api:8000/awe/webhooks/decision"
+      REGISTRY_CELERY_WORKERS_AWE_DEFAULT_CALLBACK_URL: "http://participant-registry-staff-api:8000/awe/webhooks/decision"
       REGISTRY_CELERY_WORKERS_AWE_CALLBACK_SECRET_ID: ${AWE_REGISTRY_CALLBACK_SECRET_ID:-00000000-0000-4000-8000-000000000001}
       REGISTRY_CELERY_WORKERS_AWE_CALLBACK_HMAC_SECRET: ${AWE_REGISTRY_CALLBACK_HMAC_SECRET:-dev-registry-awe-callback-secret}
-      # Imports go through the two-level approval, opened with a service token (the MASTER_DATA_* client above); see da-extension .../services/import_approval_workflow.py
+      # Imports go through the two-level approval, opened with a service token (the MASTER_DATA_* client above); see participant-extension .../services/import_approval_workflow.py
       # Application reference: the platform default ends in one random digit, so two records in the same second collide (unique index) during bulk import; four digits.
       REGISTRY_CELERY_WORKERS_APPLICATION_REFERENCE_FORMAT: "{DATE:%Y%b%d|upper}-{SECONDS:5}-{RAND:4}"
       REGISTRY_CELERY_WORKERS_FUNCTIONAL_ID_GENERATION_URL: "http://id-generator:8000/v1"
@@ -621,16 +621,16 @@ services:
       REGISTRY_CELERY_WORKERS_ID_GENERATION_UPDATION_PATH: ""
     restart: unless-stopped
 
-  da-registry-celery-beat:
-    image: da-registry-local/celery:dev
+  participant-registry-celery-beat:
+    image: participant-registry-local/celery:dev
     pull_policy: never
-    container_name: da-registry-celery-beat
+    container_name: participant-registry-celery-beat
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-      da-registry-celery-worker:
+      participant-registry-celery-worker:
         condition: service_started
     environment:
       CELERY_APP: openg2p_registry_celery_beat.main.celery_app
@@ -639,10 +639,10 @@ services:
       REGISTRY_CELERY_BEAT_DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       REGISTRY_CELERY_BEAT_DB_HOSTNAME: postgres
       REGISTRY_CELERY_BEAT_DB_PORT: 5432
-      REGISTRY_CELERY_BEAT_DB_DBNAME: da_registry_db
+      REGISTRY_CELERY_BEAT_DB_DBNAME: participant_registry_db
       REGISTRY_CELERY_BEAT_CELERY_BROKER_URL: "redis://redis:6379/0"
       REGISTRY_CELERY_BEAT_CELERY_BACKEND_URL: "redis://redis:6379/0"
-      REGISTRY_CELERY_BEAT_WORKER_QUEUE: da_registry_worker_queue
+      REGISTRY_CELERY_BEAT_WORKER_QUEUE: participant_registry_worker_queue
       REGISTRY_CELERY_BEAT_BATCH_SIZE: 2000
       REGISTRY_CELERY_BEAT_NO_OF_TASKS_TO_PROCESS: 4
       REGISTRY_CELERY_BEAT_DATA_TRANSFORMATION_BEAT_PRODUCER_FREQUENCY: 20
@@ -653,16 +653,16 @@ services:
       REGISTRY_CELERY_BEAT_DEDUPLICATION_BEAT_PRODUCER_FREQUENCY: 30
     restart: unless-stopped
 
-  da-registry-staff-ui:
+  participant-registry-staff-ui:
     build:
       context: .
       dockerfile: docker/staff-ui/Dockerfile
-    image: ${REGISTRY_STAFF_PORTAL_UI_IMAGE:-da-registry-local/staff-ui:dev}
-    container_name: da-registry-staff-ui
+    image: ${REGISTRY_STAFF_PORTAL_UI_IMAGE:-participant-registry-local/staff-ui:dev}
+    container_name: participant-registry-staff-ui
     extra_hosts:
       - "localhost:host-gateway"
     depends_on:
-      da-registry-staff-api:
+      participant-registry-staff-api:
         condition: service_healthy
       iam-staff-api:
         condition: service_healthy
@@ -671,15 +671,15 @@ services:
     environment:
       PORT: "3000"
       HOSTNAME: "0.0.0.0"
-      BACKEND_API_URL: "http://da-registry-staff-api:8000"
-      MASTERDATA_BACKEND_API_URL: "http://da-master-data-api:8000"
+      BACKEND_API_URL: "http://participant-registry-staff-api:8000"
+      MASTERDATA_BACKEND_API_URL: "http://master-data-api:8000"
       DEFAULT_LOCALE: en
       PARTNER_IMPORT_EXPORT_ENABLE: "true"
       PAGE_SIZE: 10
       IAM_URL: "http://localhost:${IAM_STAFF_PORT:-8120}"
       KEYCLOAK_LOGOUT_URL: "http://localhost:${KEYCLOAK_PORT:-8090}/realms/staff/protocol/openid-connect/logout"
       LOGIN_PROVIDER_ID: "1"
-      APPLICATION_MNEMONIC: da-registry-staff-portal
+      APPLICATION_MNEMONIC: participant-registry-staff-portal
       COOKIE_DOMAIN: localhost
       REDIRECT_URL: "http://localhost:${DA_REGISTRY_UI_PORT:-3101}"
       # The image's middleware builds a CSP of `img-src 'self' blob: data:` plus a
@@ -694,27 +694,27 @@ services:
       - "${DA_REGISTRY_UI_PORT:-3101}:3000"
     restart: unless-stopped
 
-  da-registry-db-seed:
+  participant-registry-db-seed:
     build:
       context: .
       dockerfile: docker/db-seed/Dockerfile
       args:
         OPENG2P_DATA_REF: ${OPENG2P_DATA_REF:-dc7e7bf69087b4684a3608fdd4bf98100aab77a8}
-    image: da-registry-local/db-seed:dev
-    container_name: da-registry-db-seed
+    image: participant-registry-local/db-seed:dev
+    container_name: participant-registry-db-seed
     depends_on:
       minio:
         condition: service_healthy
-      da-registry-codelist-seed:
+      participant-registry-codelist-seed:
         condition: service_completed_successfully
-      da-registry-staff-api:
+      participant-registry-staff-api:
         condition: service_healthy
-      da-registry-geo-seed:
+      participant-registry-geo-seed:
         condition: service_completed_successfully
     environment:
       PGHOST: postgres
       PGPORT: 5432
-      PGDATABASE: da_registry_db
+      PGDATABASE: participant_registry_db
       PGUSER: ${POSTGRES_SUPERUSER:-postgres}
       PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
       AWE_DB_SEED_ENABLED: ${AWE_DB_SEED_ENABLED:-true}
@@ -731,17 +731,17 @@ services:
       # (role Intake Officer); they wait for the approvers. Same settings the
       # platform chart's db-seed job sets.
       LOAD_SAMPLE_DATA: ${LOAD_SAMPLE_DATA:-false}
-      STAFF_API_URL: http://da-registry-staff-api:8000
+      STAFF_API_URL: http://participant-registry-staff-api:8000
       STAFF_TOKEN_URL: http://keycloak:8080/realms/staff/protocol/openid-connect/token
-      STAFF_CLIENT_ID: da-registry-backend
+      STAFF_CLIENT_ID: participant-registry-backend
       STAFF_CLIENT_SECRET: ${KEYCLOAK_DA_BACKEND_CLIENT_SECRET:-dev-da-backend-secret}
-      MDS_API_URL: http://da-master-data-api:8000
+      MDS_API_URL: http://master-data-api:8000
       MDS_TOKEN_URL: http://keycloak:8080/realms/staff/protocol/openid-connect/token
-      MDS_CLIENT_ID: da-registry-backend
+      MDS_CLIENT_ID: participant-registry-backend
       MDS_CLIENT_SECRET: ${KEYCLOAK_DA_BACKEND_CLIENT_SECRET:-dev-da-backend-secret}
       OPENG2P_DATA_DIR: ${OPENG2P_DATA_DIR:-/openg2p-data}
       PACK: ${OPENG2P_DATA_PACK:-ETH-OAN}
-      LOAD_GEO_DATA: "false"  # geography comes from the da-registry-geo-seed job
+      LOAD_GEO_DATA: "false"  # geography comes from the participant-registry-geo-seed job
       LOAD_IMAGES: ${LOAD_IMAGES:-false}
       LOAD_TEMPLATES: ${LOAD_TEMPLATES:-true}
       MINIO_ENDPOINT: "minio:9010"

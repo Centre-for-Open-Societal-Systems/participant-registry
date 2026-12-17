@@ -51,7 +51,7 @@ class RequireGreenChecks(unittest.TestCase):
                 (tmp / f"{n}.status").write_text(json.dumps({"statuses": statuses}))
             env = dict(os.environ, PATH=f"{tmp / 'bin'}{os.pathsep}{os.environ['PATH']}", ANSWERS=str(tmp),
                        GH_TOKEN=token, WAIT_MINUTES=wait, POLL_SECONDS="0", REQUIRE_DEVELOP_CHECKS=develop)
-            done = subprocess.run(["bash", str(SCRIPT), "Centre-for-Open-Societal-Systems/da-registry", SHA],
+            done = subprocess.run(["bash", str(SCRIPT), "Centre-for-Open-Societal-Systems/participant-registry", SHA],
                                   env=env, capture_output=True, text=True, timeout=60)
             calls = (tmp / "calls").read_text() if (tmp / "calls").exists() else ""
             return done.returncode, done.stdout + done.stderr, calls
@@ -141,13 +141,13 @@ class PipelinesRunTheGateBeforeDeploying(unittest.TestCase):
         gate = text.index("stage('Checks green')")
         self.assertLess(text.index("stage('Build & Push')"), gate)
         self.assertLess(gate, text.index("stage('Package chart')"))
-        self.assertIn("""sh 'REQUIRE_DEVELOP_CHECKS=1 bash ci/deploy/require-green-checks.sh Centre-for-Open-Societal-Systems/da-registry "$(git rev-parse --verify HEAD)"'""", text)
+        self.assertIn("""sh 'REQUIRE_DEVELOP_CHECKS=1 bash ci/deploy/require-green-checks.sh Centre-for-Open-Societal-Systems/participant-registry "$(git rev-parse --verify HEAD)"'""", text)
 
     def test_staging_gates_before_the_promotion(self):
         text = (ROOT / "ci/pipelines/staging.groovy").read_text(encoding="utf-8")
         gate = text.index("stage('Checks green')")
         self.assertLess(gate, text.index("stage('Promote and deploy')"))
-        self.assertIn("""sh 'bash ci/deploy/require-green-checks.sh Centre-for-Open-Societal-Systems/da-registry "$(git rev-parse --verify HEAD)"'""", text)
+        self.assertIn("""sh 'bash ci/deploy/require-green-checks.sh Centre-for-Open-Societal-Systems/participant-registry "$(git rev-parse --verify HEAD)"'""", text)
 
 
 if __name__ == "__main__":

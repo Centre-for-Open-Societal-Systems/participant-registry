@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXT = ROOT / "da-extension/src/openg2p_registry_da_extension"
+EXT = ROOT / "participant-extension/src/openg2p_registry_participant_extension"
 META = EXT / "meta_data"
 AWE = EXT / "awe_meta_data"
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"

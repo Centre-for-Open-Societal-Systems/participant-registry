@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Deploy the pinned chart (ci/deploy/oan-chart-prod.json) to prod: ATI's oan-cluster, release da-registry in
-# namespace da-registry. Run by ci/pipelines/prod.groovy (operator actions prod-dry-run and prod-deploy on main), or by hand
+# Deploy the pinned chart (ci/deploy/oan-chart-prod.json) to prod: ATI's oan-cluster, release participant-registry in
+# namespace participant-registry. Run by ci/pipelines/prod.groovy (operator actions prod-dry-run and prod-deploy on main), or by hand
 # from a host ATI allows:
 #
 #   KUBECONFIG=<prod kubeconfig> DRY_RUN=1 ci/deploy/deploy-prod.sh                       # server dry run, nothing applied
@@ -16,7 +16,7 @@
 # nor helm rollback undoes that. --atomic restores the previous revision's objects and images when the upgrade fails.
 set -euo pipefail
 : "${KUBECONFIG:?bind the prod kubeconfig (Jenkins credential prod-da-kubeconfig)}"
-ns=da-registry release=da-registry chart_name=openg2p-da-registry
+ns=participant-registry release=participant-registry chart_name=openg2p-participant-registry
 HELM_IMAGE=${HELM_IMAGE:-alpine/helm:3.19.0}
 KUBECTL_IMAGE=${KUBECTL_IMAGE:-registry.k8s.io/kubectl:v1.31.4}
 work=$(mktemp -d "$PWD/.prod-deploy.XXXXXX")
@@ -100,4 +100,4 @@ echo "== upgrade to $chart_name $version (backup: $PROD_BACKUP_REF)"
 helm upgrade "$release" "$archive" -n "$ns" "${flags[@]}" --atomic --wait --timeout 30m
 helm history "$release" -n "$ns" --max 2
 # The DA chart has no sanity job: show the end of the db-seed hook's log instead.
-kubectl -n "$ns" logs job/da-registry-db-seed --tail=3 2>/dev/null || echo "   (no db-seed job log)"
+kubectl -n "$ns" logs job/participant-registry-db-seed --tail=3 2>/dev/null || echo "   (no db-seed job log)"

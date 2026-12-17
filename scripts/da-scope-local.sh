@@ -7,7 +7,7 @@
 #
 # The registry filters what a user sees with OpenG2P data policies: a policy is
 # a filter on DA records, and a user holds it as the Keycloak client role
-# DP_<mnemonic> on da-registry-staff-portal. This script
+# DP_<mnemonic> on participant-registry-staff-portal. This script
 #   1. adds the policy DP_DA_<LEVEL>_<code> (woreda_code / zone_code /
 #      region_code = <code>) to the IAM database when it is missing,
 #   2. creates the matching client role in Keycloak when it is missing,
@@ -34,10 +34,10 @@ if [[ ! "${code}" =~ ^ET[0-9]+$ ]]; then
 fi
 
 REGISTER_ID="6f1c2d8e-4a7b-4c3e-9d2f-8b5a1e7c3f90"
-CLIENT="da-registry-staff-portal"
+CLIENT="participant-registry-staff-portal"
 REALM="staff"
-POSTGRES="${POSTGRES_CONTAINER:-da-registry-postgres}"
-KEYCLOAK="${KEYCLOAK_CONTAINER:-da-registry-keycloak}"
+POSTGRES="${POSTGRES_CONTAINER:-participant-registry-postgres}"
+KEYCLOAK="${KEYCLOAK_CONTAINER:-participant-registry-keycloak}"
 KC_ADMIN="${KEYCLOAK_ADMIN:-admin}"
 KC_ADMIN_PASSWORD="${KEYCLOAK_ADMIN_PASSWORD:-admin}"
 

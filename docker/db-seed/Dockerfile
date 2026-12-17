@@ -19,9 +19,9 @@ RUN rm -rf /openg2p-data \
  && git checkout -q FETCH_HEAD \
  && rm -rf .git
 RUN rm -rf /seed/meta_data/* /seed/awe_meta_data/* /seed/templates/* /seed/seed-data/*
-COPY da-extension/src/openg2p_registry_da_extension/meta_data/ /seed/meta_data/
-COPY da-extension/src/openg2p_registry_da_extension/awe_meta_data/ /seed/awe_meta_data/
-COPY da-extension/src/openg2p_registry_da_extension/templates/ /seed/templates/
+COPY participant-extension/src/openg2p_registry_participant_extension/meta_data/ /seed/meta_data/
+COPY participant-extension/src/openg2p_registry_participant_extension/awe_meta_data/ /seed/awe_meta_data/
+COPY participant-extension/src/openg2p_registry_participant_extension/templates/ /seed/templates/
 COPY docker/db-seed/load_sample_data.py /seed/load_sample_data.py
 # The da_rpt_* reporting views, applied by the chart's reporting-views hook.
 COPY docker/db-seed/reporting_views.sql /seed/reporting_views.sql

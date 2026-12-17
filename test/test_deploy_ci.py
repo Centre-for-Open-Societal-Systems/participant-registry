@@ -49,7 +49,7 @@ if a[0] == "fetch":
 elif a[0] == "values":
     open(a[2], "w").write("registry: {}\n"); print(a[2])
 elif a[0] in ("release", "namespace"):
-    print("da-registry")
+    print("participant-registry")
 elif a[0] in ("version", "platform"):
     print("1.0.0-test")
 '''
@@ -69,8 +69,8 @@ class DeployRollbackTests(unittest.TestCase):
         # deploy-dev.sh names the images with ci/image_names.py, which reads init.yaml and the chart's Chart.yaml.
         shutil.copy(ROOT / "ci/image_names.py", self.repo / "ci/image_names.py")
         shutil.copy(ROOT / "init.yaml", self.repo / "init.yaml")
-        (self.repo / "helm/openg2p-da-registry").mkdir(parents=True, exist_ok=True)
-        shutil.copy(ROOT / "helm/openg2p-da-registry/Chart.yaml", self.repo / "helm/openg2p-da-registry/Chart.yaml")
+        (self.repo / "helm/openg2p-participant-registry").mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / "helm/openg2p-participant-registry/Chart.yaml", self.repo / "helm/openg2p-participant-registry/Chart.yaml")
         (self.repo / "ci/deploy/oan_chart.py").write_text(CHART_STUB)
         self.bin = base / "bin"
         self.bin.mkdir()
@@ -94,21 +94,21 @@ class DeployRollbackTests(unittest.TestCase):
         rc, out, calls = self.run_deploy()
         self.assertEqual(rc, 0, out)
         self.assertNotIn("helm rollback", calls)
-        self.assertIn("helm upgrade da-registry", calls)
+        self.assertIn("helm upgrade participant-registry", calls)
         self.assertIn("--reset-values", calls)
         self.assertNotIn("--atomic", calls)
 
     def test_failed_upgrade_rolls_back_to_last_deployed_revision(self):
         rc, out, calls = self.run_deploy(UPGRADE_RC="1")
         self.assertNotEqual(rc, 0)
-        self.assertIn("helm rollback da-registry 3 -n da-registry", calls)   # 3 = last `deployed`, not the failed 4
+        self.assertIn("helm rollback participant-registry 3 -n participant-registry", calls)   # 3 = last `deployed`, not the failed 4
         self.assertTrue((self.repo / "deploy-failure-7.txt").exists())
         self.assertIn("== failure: helm upgrade did not complete", (self.repo / "deploy-failure-7.txt").read_text())
 
     def test_failed_rollout_rolls_back(self):
         rc, out, calls = self.run_deploy(ROLLOUT_RC="1")
         self.assertNotEqual(rc, 0)
-        self.assertIn("helm rollback da-registry 3 -n da-registry", calls)
+        self.assertIn("helm rollback participant-registry 3 -n participant-registry", calls)
         self.assertIn("did not roll out", (self.repo / "deploy-failure-7.txt").read_text())
 
     def test_diagnostics_are_saved_before_the_rollback(self):
@@ -144,11 +144,11 @@ def load_bump():
 
 
 def fake_archive(version="1.0.0-dev.21", app="1.2.2-rc.700"):
-    body = "apiVersion: v2\nname: openg2p-da-registry\nversion: %s\nappVersion: %s\n" % (version, app)
+    body = "apiVersion: v2\nname: openg2p-participant-registry\nversion: %s\nappVersion: %s\n" % (version, app)
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as archive:
         data = body.encode()
-        info = tarfile.TarInfo("openg2p-da-registry/Chart.yaml")
+        info = tarfile.TarInfo("openg2p-participant-registry/Chart.yaml")
         info.size = len(data)
         archive.addfile(info, io.BytesIO(data))
     return buf.getvalue()
@@ -167,9 +167,9 @@ class BumpPinTests(unittest.TestCase):
         self.archive = fake_archive()
         self.digest = hashlib.sha256(self.archive).hexdigest()
         self.files = {
-            "releases/current.yaml": b"charts:\n  openg2p-da-registry: 1.0.0-dev.21\n  openg2p-farmer-registry: 1.0.0-dev.20\n",
-            "repository/openg2p-da-registry-1.0.0-dev.21.tgz": self.archive,
-            "repository/SHA256SUMS": ("%s  openg2p-da-registry-1.0.0-dev.21.tgz\n" % self.digest).encode(),
+            "releases/current.yaml": b"charts:\n  openg2p-participant-registry: 1.0.0-dev.21\n  openg2p-farmer-registry: 1.0.0-dev.20\n",
+            "repository/openg2p-participant-registry-1.0.0-dev.21.tgz": self.archive,
+            "repository/SHA256SUMS": ("%s  openg2p-participant-registry-1.0.0-dev.21.tgz\n" % self.digest).encode(),
             "environments/dev/values/da.yaml": b"registry: {}\n",
         }
 
@@ -186,10 +186,10 @@ class BumpPinTests(unittest.TestCase):
         self.assertTrue(pin["repository"].endswith("/oan-helm/" + self.COMMIT + "/repository/"))
         self.assertEqual(pin["values"]["url"], pin["repository"][:-len("repository/")] + pin["values"]["path"])
         self.assertEqual(pin["values"]["sha256"], hashlib.sha256(b"registry: {}\n").hexdigest())
-        self.assertEqual(pin["namespace"], "da-registry")         # untouched fields stay
+        self.assertEqual(pin["namespace"], "participant-registry")         # untouched fields stay
 
     def test_archive_not_matching_sha256sums_is_rejected(self):
-        self.files["repository/SHA256SUMS"] = ("%s  openg2p-da-registry-1.0.0-dev.21.tgz\n" % ("0" * 64)).encode()
+        self.files["repository/SHA256SUMS"] = ("%s  openg2p-participant-registry-1.0.0-dev.21.tgz\n" % ("0" * 64)).encode()
         with self.assertRaisesRegex(ValueError, "SHA256SUMS"):
             self.bump.new_pin(self.COMMIT, fetch=self.fetch)
 
@@ -199,9 +199,9 @@ class BumpPinTests(unittest.TestCase):
             self.bump.new_pin(self.COMMIT, fetch=self.fetch)
 
     def test_archive_with_another_chart_version_is_rejected(self):
-        self.files["repository/openg2p-da-registry-1.0.0-dev.21.tgz"] = fake_archive(version="1.0.0-dev.20")
-        self.files["repository/SHA256SUMS"] = ("%s  openg2p-da-registry-1.0.0-dev.21.tgz\n" % hashlib.sha256(
-            self.files["repository/openg2p-da-registry-1.0.0-dev.21.tgz"]).hexdigest()).encode()
+        self.files["repository/openg2p-participant-registry-1.0.0-dev.21.tgz"] = fake_archive(version="1.0.0-dev.20")
+        self.files["repository/SHA256SUMS"] = ("%s  openg2p-participant-registry-1.0.0-dev.21.tgz\n" % hashlib.sha256(
+            self.files["repository/openg2p-participant-registry-1.0.0-dev.21.tgz"]).hexdigest()).encode()
         with self.assertRaisesRegex(ValueError, "expected 1.0.0-dev.21"):
             self.bump.new_pin(self.COMMIT, fetch=self.fetch)
 
@@ -242,9 +242,9 @@ class ProposePinTests(unittest.TestCase):
 
     def publish(self, version, app, values=b"registry: {}\n"):
         archive = fake_archive(version=version, app=app)
-        name = "openg2p-da-registry-%s.tgz" % version
+        name = "openg2p-participant-registry-%s.tgz" % version
         self.files = {
-            "releases/current.yaml": ("charts:\n  openg2p-da-registry: %s\n" % version).encode(),
+            "releases/current.yaml": ("charts:\n  openg2p-participant-registry: %s\n" % version).encode(),
             "repository/" + name: archive,
             "repository/SHA256SUMS": ("%s  %s\n" % (hashlib.sha256(archive).hexdigest(), name)).encode(),
             "environments/dev/values/da.yaml": values,
@@ -396,7 +396,7 @@ class PipelineWiringTests(unittest.TestCase):
             self.assertNotIn(gone, self.text)
 
     def test_the_chart_has_no_fixed_version(self):
-        chart = (ROOT / "helm/openg2p-da-registry/Chart.yaml").read_text(encoding="utf-8")
+        chart = (ROOT / "helm/openg2p-participant-registry/Chart.yaml").read_text(encoding="utf-8")
         self.assertIn("version: 0.0.0\n", chart)
 
     def test_every_test_runs_through_validate_sh_in_both_ci_systems(self):

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Package helm/openg2p-da-registry with this build's images into built-chart/, with
+# Package helm/openg2p-participant-registry with this build's images into built-chart/, with
 # scripts/ci/package_chart.py of oan-helm. The deploy installs that archive and publish-chart.sh
 # publishes the same file. .build/image-digests.tsv comes from the stage Build & Push.
 set -euo pipefail
@@ -28,8 +28,8 @@ git clone --quiet --depth 1 --filter=blob:none --sparse \
   https://github.com/Centre-for-Open-Societal-Systems/oan-helm.git "$WORK/oan-helm"
 git -C "$WORK/oan-helm" sparse-checkout set scripts/ci
 python3 "$WORK/oan-helm/scripts/ci/package_chart.py" \
-  --chart helm/openg2p-da-registry --images "$WORK/images.tsv" --output built-chart \
-  --source-repository Centre-for-Open-Societal-Systems/da-registry \
+  --chart helm/openg2p-participant-registry --images "$WORK/images.tsv" --output built-chart \
+  --source-repository Centre-for-Open-Societal-Systems/participant-registry \
   --source-commit "$(git rev-parse HEAD)" --subject "$(git log -1 --pretty=%s)" \
-  --release da-registry --namespace da-registry \
+  --release participant-registry --namespace participant-registry \
   --overlay environments/dev/values/da.yaml --branch "$BRANCH_NAME"

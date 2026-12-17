@@ -7,7 +7,7 @@ in [deploy/README.md](deploy/README.md).
 
 | Runner | Trigger | What it runs |
 | --- | --- | --- |
-| GitHub Actions, [`checks.yml`](../.github/workflows/checks.yml) | every push and pull request | `contracts`: `ci/validate.sh`, then the DA extension tests (`da-extension/tests`) in the staff-api image built from `docker/staff-api/Dockerfile`, with a coverage report. `chart`: Helm dependency build, lint and render of `helm/openg2p-da-registry`. |
+| GitHub Actions, [`checks.yml`](../.github/workflows/checks.yml) | every push and pull request | `contracts`: `ci/validate.sh`, then the DA extension tests (`participant-extension/tests`) in the staff-api image built from `docker/staff-api/Dockerfile`, with a coverage report. `chart`: Helm dependency build, lint and render of `helm/openg2p-participant-registry`. |
 | Jenkins, [`Jenkinsfile`](../Jenkinsfile) | one multibranch job | `staging` branch: [`pipelines/staging.groovy`](pipelines/staging.groovy). Everything else, including pull requests: [`pipelines/dev.groovy`](pipelines/dev.groovy). |
 | Jenkins, [`Jenkinsfile.operator`](../Jenkinsfile.operator) | started by hand only, on `main`, after approval by `admin` | Operator actions `prod-dry-run`, `prod-deploy` ([`pipelines/operator.groovy`](pipelines/operator.groovy), [`pipelines/prod.groovy`](pipelines/prod.groovy), [`deploy/deploy-prod.sh`](deploy/deploy-prod.sh)). |
 
@@ -69,7 +69,7 @@ the sample loader and the sample-approver password hook.
 
 ### Coverage
 
-The extension tests on GitHub report line coverage of the installed extension (`openg2p_registry_da_extension`) and
+The extension tests on GitHub report line coverage of the installed extension (`openg2p_registry_participant_extension`) and
 enforce no minimum. A minimum is to be agreed. The baseline on 2026-11-25, on platform `1.2.2-rc.614`: **73%** of
 3,020 statements (323 passed, 19 skipped).
 

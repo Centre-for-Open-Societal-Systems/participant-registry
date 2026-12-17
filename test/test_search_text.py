@@ -13,7 +13,7 @@ from pathlib import Path
 from test_metadata_consistency import columns, models
 
 ROOT = Path(__file__).resolve().parents[1]
-EXT = ROOT / "da-extension/src/openg2p_registry_da_extension"
+EXT = ROOT / "participant-extension/src/openg2p_registry_participant_extension"
 SERVICES = EXT / "register_domain/services"
 
 
@@ -72,14 +72,14 @@ def test_raw_register_inserts_write_search_text():
     """Raw SQL does not fire the ORM listeners that fill search_text, so a row inserted that way must write it.
 
     test/sanity/sanity/data_seed.py does; any later loader must too. A Python file builds its column list apart from
-    the INSERT, so the check is that the file names search_text. Unit-test fixtures (test/, da-extension/tests/)
+    the INSERT, so the check is that the file names search_text. Unit-test fixtures (test/, participant-extension/tests/)
     insert bare rows on purpose and are left out.
     """
     tables = "|".join(sorted(models()[1]))
     insert = re.compile(rf"INSERT\s+INTO\s+(?:\"?public\"?\.)?\"?(?:{tables})\b", re.I)
     writers = []
     skip = {".git", "node_modules", ".venv", "venv", "__pycache__"}
-    fixtures = {ROOT / "test", ROOT / "da-extension/tests"}
+    fixtures = {ROOT / "test", ROOT / "participant-extension/tests"}
     for path in sorted(p for p in ROOT.rglob("*") if p.suffix in (".py", ".sql", ".sh") and not skip & set(p.parts)
                        and p.parent not in fixtures):
         text = path.read_text(errors="ignore")

@@ -7,7 +7,7 @@ Jenkins. Never run `helm` or `psql` against an environment by hand.
 
 | Release | Namespace | What it is |
 | --- | --- | --- |
-| `da-registry` | `da-registry` | The chart `helm/openg2p-da-registry`, which wraps the OpenG2P `openg2p-registry` chart at the platform version in its `appVersion`. It runs the six platform images built here: staff-api, staff-ui, partner-api, celery (worker and beat), db-seed and sanity-tests. It also carries the [reporting views](#reporting-views) and the sample-approver password hook. |
+| `participant-registry` | `participant-registry` | The chart `helm/openg2p-participant-registry`, which wraps the OpenG2P `openg2p-registry` chart at the platform version in its `appVersion`. It runs the six platform images built here: staff-api, staff-ui, partner-api, celery (worker and beat), db-seed and sanity-tests. It also carries the [reporting views](#reporting-views) and the sample-approver password hook. |
 
 DA builds no connector and no dashboard images ([`ci/image_names.py`](../ci/image_names.py)). The chart still has
 `dashboardApi` and `dashboardUi` templates, off by default. Image names follow `ci/image_names.py`. The shared Commons
@@ -23,8 +23,8 @@ replayed: every INSERT has ON CONFLICT (`test/test_seed_on_conflict.py`).
 | --- | --- | --- | --- |
 | Source branch | `develop` | `staging` | `main` |
 | Pipeline | [`ci/pipelines/dev.groovy`](../ci/pipelines/dev.groovy) | [`ci/pipelines/staging.groovy`](../ci/pipelines/staging.groovy) | operator job ([`Jenkinsfile.operator`](../Jenkinsfile.operator)) actions `prod-dry-run`, `prod-deploy` → [`ci/pipelines/prod.groovy`](../ci/pipelines/prod.groovy) |
-| Namespace, release | `da-registry`, `da-registry` | `da-registry`, `da-registry` | `da-registry`, `da-registry` (ATI's oan-cluster) |
-| Registry UI | `https://da-registry.development.oanstaging.com` | `https://da-registry.qa.oanstaging.com` | `https://da-registry-oan.ati.gov.et` |
+| Namespace, release | `participant-registry`, `participant-registry` | `participant-registry`, `participant-registry` | `participant-registry`, `participant-registry` (ATI's oan-cluster) |
+| Registry UI | `https://participant-registry.development.oanstaging.com` | `https://participant-registry.qa.oanstaging.com` | `https://participant-registry-oan.ati.gov.et` |
 | Values | oan-helm `environments/dev/values/da.yaml` | oan-helm `environments/staging/values/da.yaml` | oan-helm `environments/ati/values/{domain,hosts/da,da}.yaml` at the pinned commit |
 | Chart installed | the chart the build packaged; [`oan-chart.json`](../ci/deploy/oan-chart.json) for a deploy run by hand | the rc of the chart develop built from the same tree | the staging-channel rc pinned in [`oan-chart-prod.json`](../ci/deploy/oan-chart-prod.json) |
 
@@ -39,8 +39,8 @@ images and stop there. The details, and a deploy by hand from the pin, are in [`
 
 `ci/deploy-dev.sh` only upgrades: it never installs, uninstalls or touches a database. It switches on every workload
 the build produces and the reporting views, and, for dev only, the Keycloak accounts for approved people
-([keycloak-users.md](keycloak-users.md)). Jenkins reaches the cluster as the ServiceAccount `da-registry-ci`, which
-can act in namespace `da-registry` only ([`k8s/da-registry-newdev-rbac.yaml`](../k8s/da-registry-newdev-rbac.yaml)).
+([keycloak-users.md](keycloak-users.md)). Jenkins reaches the cluster as the ServiceAccount `participant-registry-ci`, which
+can act in namespace `participant-registry` only ([`k8s/participant-registry-newdev-rbac.yaml`](../k8s/participant-registry-newdev-rbac.yaml)).
 
 DA has no operator pipeline: there is no publish-only or fresh-install job. `scripts/uninstall-registry.sh` removes a
 release and its databases by hand; it is not run by any pipeline.

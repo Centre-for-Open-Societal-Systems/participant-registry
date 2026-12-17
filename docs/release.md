@@ -9,13 +9,13 @@ How a DA Registry version is numbered, built and promoted. Where each version go
 | --- | --- | --- |
 | Repository version | `version` in [`init.yaml`](../init.yaml) | `1.0.1` |
 | Build version: image tag | `<version>-<branch>.<BUILD_NUMBER>` ([`ci/image_names.py`](../ci/image_names.py)) | `1.0.1-develop.90` |
-| Chart version | set by oan-helm `scripts/ci/package_chart.py` when the build packages the chart; `helm/openg2p-da-registry/Chart.yaml` keeps `version: 0.0.0` | |
+| Chart version | set by oan-helm `scripts/ci/package_chart.py` when the build packages the chart; `helm/openg2p-participant-registry/Chart.yaml` keeps `version: 0.0.0` | |
 | Staging version | the rc of a develop build, added by the staging promotion | |
-| OpenG2P platform (`rpVersion`) | `appVersion` and the `openg2p-registry` dependency in `helm/openg2p-da-registry/Chart.yaml`, `ARG RP_VERSION` in every Dockerfile, `RP_VERSION` in `ci/pipelines/dev.groovy`, and `platformVersion` in `ci/deploy/oan-chart.json` | `1.2.2-rc.614` |
-| DA extension package | `__version__` in `da-extension/src/openg2p_registry_da_extension/__init__.py` | `1.0.3` |
+| OpenG2P platform (`rpVersion`) | `appVersion` and the `openg2p-registry` dependency in `helm/openg2p-participant-registry/Chart.yaml`, `ARG RP_VERSION` in every Dockerfile, `RP_VERSION` in `ci/pipelines/dev.groovy`, and `platformVersion` in `ci/deploy/oan-chart.json` | `1.2.2-rc.614` |
+| DA extension package | `__version__` in `participant-extension/src/openg2p_registry_participant_extension/__init__.py` | `1.0.3` |
 
 All six images are built on the platform, so each carries `-<rpVersion>` in its repository name and a platform bump
-starts new ECR repositories: `eoan/da-registry/staff-api-1.2.2-rc.614:1.0.0-develop.90`. ECR tags are immutable, so a
+starts new ECR repositories: `eoan/participant-registry/staff-api-1.2.2-rc.614:1.0.0-develop.90`. ECR tags are immutable, so a
 version is pushed once and there is no moving tag. `ci/ecr_repository.py` creates a missing repository with the
 standard settings. The naming follows oan-helm `docs/release/naming-standard.md`, section 6.
 
@@ -42,7 +42,7 @@ The release with `97c_designation_location_reporting.sql` removes the DA section
 moves the section's change requests (pending ones too), their documents and the version history to
 `da_service_section_02` before it deletes the section, and logs an `ERROR` if a change request is left behind (the seed hook still exits
 0, so the query below is the real check). Before and after
-the merge to `develop`, and before and after the staging deploy, run on `da_registry_db` (counts only, no personal
+the merge to `develop`, and before and after the staging deploy, run on `participant_registry_db` (counts only, no personal
 data):
 
 ```sql
@@ -62,7 +62,7 @@ The platform version is owned centrally: an oan-helm release of the chart moves 
 1. `python3 ci/deploy/bump_pin.py <oan-helm commit> --write` moves the pin in `ci/deploy/oan-chart.json`, the
    expected version in `test/test_oan_chart.py` and, for a new platform version, `RP_VERSION` in
    `ci/pipelines/dev.groovy` and every Dockerfile ([`ci/deploy/README.md`](../ci/deploy/README.md)).
-2. Move `appVersion` and the `openg2p-registry` dependency version in `helm/openg2p-da-registry/Chart.yaml` by hand:
+2. Move `appVersion` and the `openg2p-registry` dependency version in `helm/openg2p-participant-registry/Chart.yaml` by hand:
    `bump_pin.py` does not.
 3. Check the upstream staff-ui source revision in `ui/staff-ui/deps.json`, which pins a commit, not a version.
 

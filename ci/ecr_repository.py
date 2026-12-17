@@ -2,13 +2,13 @@
 
     python3 ci/ecr_repository.py ensure <repository> <template repository>
 
-Every eoan repository has immutable tags, scan on push, AES256 encryption and the tags owner=da-registry and
+Every eoan repository has immutable tags, scan on push, AES256 encryption and the tags owner=participant-registry and
 naming=eoan-standard (oan-helm docs/release/naming-standard.md).
 - A missing repository (a new image, or every platform image after an rpVersion bump) is created with them, plus the
   lifecycle policy of the template (the image's repository before eoan) when that has one.
 - An existing eoan repository that differs is corrected, and each change is printed: tag mutability and scanning are
   set, the two tags added. Encryption cannot change after creation, so a repository without AES256 fails the build.
-- Nothing outside eoan/da-registry/ is ever changed. Nothing is created or changed by hand.
+- Nothing outside eoan/participant-registry/ is ever changed. Nothing is created or changed by hand.
 
 Needs the aws CLI with the pipeline's ECR credential. Standard library only. Exit codes: 0 ready, 1 failure.
 """
@@ -17,8 +17,8 @@ import subprocess
 import sys
 
 REGION = "ap-south-1"
-PREFIX = "eoan/da-registry/"
-TAGS = [{"Key": "owner", "Value": "da-registry"}, {"Key": "naming", "Value": "eoan-standard"}]
+PREFIX = "eoan/participant-registry/"
+TAGS = [{"Key": "owner", "Value": "participant-registry"}, {"Key": "naming", "Value": "eoan-standard"}]
 SETTINGS = ["--image-tag-mutability", "IMMUTABLE", "--image-scanning-configuration", "scanOnPush=true",
             "--encryption-configuration", "encryptionType=AES256",
             "--tags"] + ["Key=%s,Value=%s" % (t["Key"], t["Value"]) for t in TAGS]

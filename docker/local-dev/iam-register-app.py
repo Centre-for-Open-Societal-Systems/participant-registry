@@ -3,7 +3,7 @@
 
 Production registries self-register via POST /user-access/staff_portal_applications
 during Helm install. Local dev uses this script after ``make iam-init`` so variant
-Keycloak client IDs (for example da-registry-staff-portal) exist in IAM with
+Keycloak client IDs (for example participant-registry-staff-portal) exist in IAM with
 roles and permissions.
 """
 

@@ -1,8 +1,8 @@
 // DA Registry (OpenG2P) -- CI/CD pipeline.
 //
 // Every branch: build the five images and push them to ECR.
-// develop:      package helm/openg2p-da-registry with these images, deploy that archive to the dev
-//               cluster (an upgrade of the existing release `da-registry` in namespace `da-registry`
+// develop:      package helm/openg2p-participant-registry with these images, deploy that archive to the dev
+//               cluster (an upgrade of the existing release `participant-registry` in namespace `participant-registry`
 //               with the public values pinned in ci/deploy/oan-chart.json and `--reset-values`; never
 //               an install or an uninstall), then publish the same archive to repository/develop/ of
 //               oan-helm. If the upgrade or the rollout fails, diagnostics are saved, the release is
@@ -25,8 +25,8 @@ def call() {
             AWS_ACCOUNT_ID = "379220350808"
             AWS_REGION     = "ap-south-1"
             ECR_REGISTRY   = "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
-            // Every image: eoan/da-registry/<component>-<RP version>:<version>-<branch>.<build>, named by
-            // ci/image_names.py (version from init.yaml, RP version from helm/openg2p-da-registry/Chart.yaml).
+            // Every image: eoan/participant-registry/<component>-<RP version>:<version>-<branch>.<build>, named by
+            // ci/image_names.py (version from init.yaml, RP version from helm/openg2p-participant-registry/Chart.yaml).
 
             // Must match ARG RP_VERSION in the component Dockerfiles
             // and "platformVersion" in ci/deploy/oan-chart.json (the pinned chart's openg2p-registry).
@@ -35,9 +35,9 @@ def call() {
 
             // Dev deployment. The chart, its version, the public values, the release and
             // the namespace are all read from ci/deploy/oan-chart.json by ci/deploy-dev.sh.
-            // Kubeconfig (Jenkins "Secret file") for ServiceAccount da-registry-ci, which can
-            // act in namespace da-registry only (k8s/da-registry-newdev-rbac.yaml).
-            DEV_KUBECONFIG_CRED_ID = "da-registry-newdev-kubeconfig"
+            // Kubeconfig (Jenkins "Secret file") for ServiceAccount participant-registry-ci, which can
+            // act in namespace participant-registry only (k8s/participant-registry-newdev-rbac.yaml).
+            DEV_KUBECONFIG_CRED_ID = "participant-registry-newdev-kubeconfig"
             // Stage 'Publish chart': a maintainer's token for now; the GitHub App replaces this credential when it is configured.
             OAN_HELM_FORK_CRED_ID = "oan-helm-fork-token"
         }
@@ -128,12 +128,12 @@ def call() {
                 when { allOf { branch 'develop'; not { changeRequest() } } }
                 steps {
                     withCredentials([usernamePassword(credentialsId: "${OAN_HELM_FORK_CRED_ID}", usernameVariable: 'GH_USER', passwordVariable: 'GH_TOKEN')]) {
-                        sh 'REQUIRE_DEVELOP_CHECKS=1 bash ci/deploy/require-green-checks.sh Centre-for-Open-Societal-Systems/da-registry "$(git rev-parse --verify HEAD)"'
+                        sh 'REQUIRE_DEVELOP_CHECKS=1 bash ci/deploy/require-green-checks.sh Centre-for-Open-Societal-Systems/participant-registry "$(git rev-parse --verify HEAD)"'
                     }
                 }
             }
             stage('Package chart') {
-                // helm/openg2p-da-registry with this build's images. The deploy installs this archive and
+                // helm/openg2p-participant-registry with this build's images. The deploy installs this archive and
                 // 'Publish chart' publishes the same one, so what runs on New Dev is what oan-helm lists.
                 when { branch 'develop' }
                 options { timeout(time: 15, unit: 'MINUTES') }
@@ -181,7 +181,7 @@ def call() {
 
         post {
             failure {
-                echo "DA registry ${env.BRANCH_NAME} build/deploy failed. A failed deploy is rolled back automatically; see the archived deploy-failure-${env.BUILD_NUMBER}.txt and 'helm history da-registry -n da-registry'."
+                echo "DA registry ${env.BRANCH_NAME} build/deploy failed. A failed deploy is rolled back automatically; see the archived deploy-failure-${env.BUILD_NUMBER}.txt and 'helm history participant-registry -n participant-registry'."
                 script {
                     // Mail the DevOps list and the commit author, as Farmer's pipelines do; a controller without SMTP
                     // must not hide the failure.

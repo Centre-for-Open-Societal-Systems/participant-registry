@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SEED = ROOT / "docker" / "db-seed"
-CHART = ROOT / "helm" / "openg2p-da-registry"
+CHART = ROOT / "helm" / "openg2p-participant-registry"
 VIEWS = ("da_rpt_da", "da_rpt_da_qualification")
 
 

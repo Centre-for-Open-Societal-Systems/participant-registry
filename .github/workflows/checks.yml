@@ -50,7 +50,7 @@ jobs:
       - name: Installed DA extension tests
         # With a coverage report of the installed extension, and no minimum until one is agreed (ci/README.md).
         run: |
-          docker run --rm -v "$PWD:/repo:ro" -w /repo/da-extension -e PYTHONPATH=/repo/da-extension/tests -e COVERAGE_FILE=/tmp/da-registry.coverage --entrypoint sh registry/staff-api:ci -c 'pip install --quiet pytest==8.4.2 pytest-asyncio==0.24.0 pytest-cov==7.1.0 && python -m pytest -q -p no:cacheprovider tests --cov=openg2p_registry_da_extension --cov-report=term:skip-covered'
+          docker run --rm -v "$PWD:/repo:ro" -w /repo/participant-extension -e PYTHONPATH=/repo/participant-extension/tests -e COVERAGE_FILE=/tmp/participant-registry.coverage --entrypoint sh registry/staff-api:ci -c 'pip install --quiet pytest==8.4.2 pytest-asyncio==0.24.0 pytest-cov==7.1.0 && python -m pytest -q -p no:cacheprovider tests --cov=openg2p_registry_participant_extension --cov-report=term:skip-covered'
 
       - name: Build the db-seed image
         uses: docker/build-push-action@v6
@@ -76,8 +76,8 @@ jobs:
       - name: Build chart dependencies
         run: |
           helm repo add openg2p https://openg2p.github.io/openg2p-helm
-          helm dependency build helm/openg2p-da-registry
+          helm dependency build helm/openg2p-participant-registry
       - name: Lint
-        run: helm lint helm/openg2p-da-registry
+        run: helm lint helm/openg2p-participant-registry
       - name: Render with default values
-        run: helm template oan-check helm/openg2p-da-registry --namespace oan-check > /dev/null
+        run: helm template oan-check helm/openg2p-participant-registry --namespace oan-check > /dev/null

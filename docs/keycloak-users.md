@@ -3,7 +3,7 @@
 Everyone in the DA register (development agents, supervisors, officers, the
 administrator) signs in to DA Services with a Keycloak account. The registry
 creates that account when a record is approved, so nobody is onboarded twice.
-The code is `da-extension/src/openg2p_registry_da_extension/keycloak_users.py`;
+The code is `participant-extension/src/openg2p_registry_participant_extension/keycloak_users.py`;
 it runs in the celery worker.
 
 It is **off by default**. Nothing changes in Keycloak until
@@ -121,7 +121,7 @@ WHERE d.record_status <> 'ACTIVE' AND (NOT k.account_closed OR k.account_error I
 ## What an administrator sets up once
 
 1. **Rights of the service account.** The worker signs in to Keycloak as the
-   client it already uses for Master Data (`da-registry-backend`; another one
+   client it already uses for Master Data (`participant-registry-backend`; another one
    can be named with `DA_KEYCLOAK_CLIENT_ID` and `DA_KEYCLOAK_CLIENT_SECRET`).
    Give its service account these roles of the client `realm-management`, in
    the realm the users are in: `manage-users`, `view-users`, `query-users`,
@@ -238,7 +238,7 @@ WHERE d.record_status = 'ACTIVE' AND d.functional_record_id NOT LIKE 'TEMP-%' AN
 
 ## Local stack
 
-`docker/local-dev/keycloak-init.sh` gives `da-registry-backend` the rights and
+`docker/local-dev/keycloak-init.sh` gives `participant-registry-backend` the rights and
 adds the attribute, and points the realm's email settings at the local mail
 catcher (`mailpit`). `docker-compose.yml` switches the worker's setting on. The
 invite mails never leave the machine: read them, and open their links, at

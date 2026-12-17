@@ -1,5 +1,5 @@
 """ci/ecr_repository.py with a stand-in aws: new repositories get the standard settings, existing eoan ones are
-corrected and say what changed, nothing outside eoan/da-registry/ is touched.
+corrected and say what changed, nothing outside eoan/participant-registry/ is touched.
 
     python3 -m unittest discover -s test -p test_ecr_repository.py -v
 """
@@ -12,12 +12,12 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("ecr_repository", ROOT / "ci/ecr_repository.py")
 ecr = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ecr)
-NEW = "eoan/da-registry/staff-api-1.2.2-rc.614"
-OLD = "openg2p/da-registry/staff-api"
+NEW = "eoan/participant-registry/staff-api-1.2.2-rc.614"
+OLD = "openg2p/participant-registry/staff-api"
 POLICY = '{"rules":[{"rulePriority":1}]}'
 STANDARD = {"imageTagMutability": "IMMUTABLE", "imageScanningConfiguration": {"scanOnPush": True},
             "encryptionConfiguration": {"encryptionType": "AES256"}}
-TAGS = [{"Key": "owner", "Value": "da-registry"}, {"Key": "naming", "Value": "eoan-standard"}]
+TAGS = [{"Key": "owner", "Value": "participant-registry"}, {"Key": "naming", "Value": "eoan-standard"}]
 
 
 class Aws:
@@ -62,7 +62,7 @@ class EnsureTests(unittest.TestCase):
         self.assertEqual(option(create, "--image-scanning-configuration"), "scanOnPush=true")
         self.assertEqual(option(create, "--encryption-configuration"), "encryptionType=AES256")
         self.assertEqual(create[create.index("--tags") + 1:],
-                         ["Key=owner,Value=da-registry", "Key=naming,Value=eoan-standard"])
+                         ["Key=owner,Value=participant-registry", "Key=naming,Value=eoan-standard"])
         put = aws.calls[-1]
         self.assertEqual((put[0], option(put, "--repository-name"), option(put, "--lifecycle-policy-text")),
                          ("put-lifecycle-policy", NEW, POLICY))
@@ -77,7 +77,7 @@ class EnsureTests(unittest.TestCase):
                          "encryptionConfiguration": {"encryptionType": "AES256"}}})
         result = ecr.ensure(NEW, OLD, aws)
         self.assertEqual(result, "corrected: tag mutability MUTABLE -> IMMUTABLE; scan on push off -> on; "
-                                 "tags owner=da-registry, naming=eoan-standard")
+                                 "tags owner=participant-registry, naming=eoan-standard")
         mutability = next(c for c in aws.calls if c[0] == "put-image-tag-mutability")
         self.assertEqual(option(mutability, "--image-tag-mutability"), "IMMUTABLE")
         tagged = next(c for c in aws.calls if c[0] == "tag-resource")
