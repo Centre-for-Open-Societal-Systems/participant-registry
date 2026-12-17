@@ -17,9 +17,8 @@ COPY ui/staff-ui/overrides ./overrides
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm install
 # The sample files of the bulk uploads (Import from file -> Download sample file,
-# overrides/src/oan/sampleFiles.ts), served from /import-templates/. Copied after
-# npm install has materialized .app/, before the build copies .app/public.
-COPY import-templates/Staff_Import_Template.xlsx ./.app/public/import-templates/
+# overrides/src/oan/sampleFiles.ts) are copied here into ./.app/public/import-templates/,
+# after npm install has materialized .app/: none while no register has a file import.
 RUN npm run build \
  && mkdir -p /out \
  && cp -a .app/.next/standalone/. /out/ \

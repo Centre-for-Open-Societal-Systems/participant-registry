@@ -8,6 +8,14 @@ Notable changes to the Participant Registry, newest first, in the format of
 
 ### Added
 
+- The Staff register is the bank staff register: the people who act for an organisation, with A2C's fields for a team
+  member (three names, gender, language, work email and phone), the organisation (an Active organisation's `ORG-`
+  ID, kept for life), the role (Bank Admin, Bank Agent, Bank Helpdesk), an optional branch and one woreda (required
+  for a Bank Agent). IDs are `PS-` and 10 digits; the register's ids and its AWE policies
+  (`registry.intake_form.pstaff`, `registry.change_request.pstaff`) are its own. An organisation cannot be made
+  Inactive while it has active staff. The Ministry fields (department, designation, reports to, Fayda ID, dates,
+  salutation, other phone numbers, home address) and the Ministry staff file import are gone, and so is
+  da-registry's DA intake policy in the AWE seed.
 - The Organisation register (mnemonic `Organisation`, IDs `ORG-` and 10 digits from the pool `organisation`): the
   form (legal identity, registered address, contacts, KYC document, and a record header with the status and the
   read-only Partner ID), A2C's field rules for a bank, one active organisation per TIN (checked on save, and a unique

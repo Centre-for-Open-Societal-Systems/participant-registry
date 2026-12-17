@@ -52,12 +52,6 @@ PACK_LISTS = {"GENDER", "MARITAL_STATUS", "PREFIX", "DA_EDUCATION_LEVEL", "DA_SP
 # A cluster's Master Data is seeded from openg2p-data by the Commons seed, not from this pin.
 KNOWN_NOT_IN_PACK: set[str] = set()
 
-# Fields the import template writes that are not columns of the section's register, so they are never stored.
-# Either drop the field from the template or add the column (with a migration); then remove the entry: the test
-# fails while a listed gap no longer exists.
-KNOWN_UNSTORED: set[tuple[str, str, str]] = set()
-
-
 @cache
 def models():
     """{register mnemonic: columns} and {table name: register mnemonic}, read from the model source."""
@@ -115,9 +109,9 @@ def test_model_source_yields_every_register():
     assert {"internal_record_id", "tin", "legal_name", "geo_lowest_level_value_id", "region_code", "partner_id"} \
         <= columns("Organisation")
     assert {"org_record", "org_identity", "org_address", "org_contact", "org_documents"} <= set(sections())
-    assert {"internal_record_id", "foundational_id", "geo_lowest_level_value_id", "position", "woreda_code"} \
+    assert {"internal_record_id", "first_name", "geo_lowest_level_value_id", "role", "organisation_id", "woreda_code"} \
         <= columns("Staff")
-    assert {"staff_identity", "staff_contact", "staff_service"} <= set(sections())
+    assert {"staff_identity", "staff_contact", "staff_bank"} <= set(sections())
 
 
 def test_widgets_bind_to_columns():
@@ -146,7 +140,7 @@ def test_widgets_bind_to_columns():
             bound.add((mnemonic, field))
             if field not in columns(mnemonic):
                 problems.append((name, mnemonic, field))
-    assert {("Staff", "position"), ("Staff", "mobile_number"), ("Organisation", "tin"),
+    assert {("Staff", "role"), ("Staff", "mobile_number"), ("Organisation", "tin"),
             ("Organisation", "documents.kyc_document")} <= bound
     assert not problems, problems
 
@@ -166,23 +160,8 @@ def test_register_schemas_name_columns():
                 found.add((mnemonic, match.group(1)))
                 if match.group(1) not in columns(mnemonic):
                     problems.append((name, mnemonic, match.group(1)))
-    assert {("Staff", "foundational_id"), ("Staff", "woreda_code")} <= found
+    assert {("Staff", "email"), ("Staff", "woreda_code"), ("Organisation", "tin")} <= found
     assert not problems, problems
-
-
-def test_templates_read_columns():
-    """The import template writes each intake section's fields, which must be columns of the register the section
-    holds."""
-    text = (EXT / "templates" / "import_file_to_openg2p_staff.json.j2").read_text()
-    by_section = {section: set(re.findall(r'^\s+"(\w+)":', body, re.M))
-                  for section, body in re.findall(r'^  "(\w+)": \[\n(.*?)^  \]', text, re.S | re.M)}
-    assert {"staff_identity", "staff_contact", "staff_service"} == set(by_section)
-    problems = []
-    for section, fields in sorted(by_section.items()):
-        assert section in sections(), section
-        problems += [("import_file_to_openg2p_staff", section, f) for f in sorted(fields - columns(sections()[section]))]
-    new, fixed = set(problems) - KNOWN_UNSTORED, KNOWN_UNSTORED - set(problems)
-    assert not new and not fixed, {"new": sorted(new), "fixed, remove from KNOWN_UNSTORED": sorted(fixed)}
 
 
 def test_dropdowns_read_lists_of_the_pinned_pack():
@@ -190,7 +169,7 @@ def test_dropdowns_read_lists_of_the_pinned_pack():
     assert pin and pin.group(1) == PACK_REF, "openg2p-data pin moved: re-check PACK_LISTS against the new commit"
     used = {a for text in seed_sql().values()
             for a in re.findall(r"""attribute_id['"]\s*[,:]\s*['"](\w+)['"]""", text)}
-    assert {"STAFF_DEPARTMENT", "STAFF_POSITION"} <= used
+    assert {"GENDER"} <= used
     missing = used - PACK_LISTS
     assert missing == KNOWN_NOT_IN_PACK, {"not in the pack": sorted(missing - KNOWN_NOT_IN_PACK),
                                           "now in the pack, remove": sorted(KNOWN_NOT_IN_PACK - missing)}

@@ -15,6 +15,6 @@ class G2PIdGeneratorService(BaseService, G2PIdGeneratorInterface):
             return IdAffix(prefix="ORG-", suffix="")
 
         if mnemonic == "staff":
-            return IdAffix(prefix="STAFF-", suffix="")
+            return IdAffix(prefix="PS-", suffix="")
 
         return IdAffix(prefix="DEFAULT-", suffix="")

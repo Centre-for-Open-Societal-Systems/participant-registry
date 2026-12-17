@@ -71,7 +71,7 @@ class TestBothServicesRefuseATakenValue(unittest.TestCase):
 
     def test_a_value_of_an_active_record_is_refused_whichever_register_holds_it(self):
         for case, service, rule, value in each(services=True):
-            for holder in ("OTHER-6170653590", "STAFF-1234567890"):
+            for holder in ("OTHER-6170653590", "PS-1234567890"):
                 with self.subTest(case, holder=holder):
                     with self.assertRaises(G2PRegistryException) as raised:
                         check(service, {rule.column: value}, (holder, None))
@@ -113,12 +113,12 @@ class TestBothServicesRefuseATakenValue(unittest.TestCase):
         for name, service in SERVICES:
             with self.subTest(register=name):
                 with self.assertRaises(G2PRegistryException) as raised:
-                    lookup = mock.AsyncMock(side_effect=[(None, None), ("STAFF-1", None)])
+                    lookup = mock.AsyncMock(side_effect=[(None, None), ("PS-1", None)])
                     with mock.patch.object(cu, "find_owner", lookup):
                         asyncio.run(
                             service._check_contacts_unique({"email": "a@example.org", "mobile_number": "0911234567"})
                         )
-                self.assertIn("This phone number is already registered as STAFF-1", str(raised.exception.message))
+                self.assertIn("This phone number is already registered as PS-1", str(raised.exception.message))
 
     def test_only_the_phone_number_itself_is_one_person_s(self):
         # The Telegram and the alternate number may be a relative's.
@@ -168,8 +168,8 @@ class TestTheValuesAreAskedAgainAtSubmit(unittest.TestCase):
         for case, rule, value in each():
             with self.subTest(case):
                 with self.assertRaises(G2PRegistryException) as raised:
-                    self.submit({rule.column: value}, ("STAFF-1", None))
-                self.assertIn("is already registered as STAFF-1", str(raised.exception.message))
+                    self.submit({rule.column: value}, ("PS-1", None))
+                self.assertIn("is already registered as PS-1", str(raised.exception.message))
 
     def test_submits_of_one_value_take_turns(self):
         # The lock is taken on the submit's own transaction, before the value is looked up,
@@ -278,8 +278,8 @@ class TestWhoHoldsAValue(unittest.TestCase):
     def test_an_active_staff_member_holds_it(self):
         for case, rule, value in each():
             with self.subTest(case):
-                conn = Conn(ALL_TABLES, registered={STAFF.register_table: "STAFF-1"})
-                self.assertEqual(find(conn, rule, value), ("STAFF-1", None))
+                conn = Conn(ALL_TABLES, registered={STAFF.register_table: "PS-1"})
+                self.assertEqual(find(conn, rule, value), ("PS-1", None))
 
     def test_a_submission_of_either_register_holds_it(self):
         for case, rule, value in each():
@@ -291,9 +291,9 @@ class TestWhoHoldsAValue(unittest.TestCase):
         for case, rule, value in each():
             with self.subTest(case):
                 conn = Conn(
-                    ALL_TABLES, registered={STAFF.register_table: "STAFF-1"}, submissions={OTHER.intake_table: "REF-1"}
+                    ALL_TABLES, registered={STAFF.register_table: "PS-1"}, submissions={OTHER.intake_table: "REF-1"}
                 )
-                self.assertEqual(find(conn, rule, value), ("STAFF-1", None))
+                self.assertEqual(find(conn, rule, value), ("PS-1", None))
 
     def test_a_record_without_an_id_yet_is_still_a_holder(self):
         for case, rule, value in each():
@@ -552,7 +552,7 @@ class TestMessages(unittest.TestCase):
         for case, rule, value in each():
             with self.subTest(case):
                 self.assertIsNone(rule.duplicate_message(value, None, None))
-                self.assertIn("is already registered as STAFF-1", rule.duplicate_message(value, "STAFF-1", None))
+                self.assertIn("is already registered as PS-1", rule.duplicate_message(value, "PS-1", None))
                 self.assertIn("is already in submission REF", rule.duplicate_message(value, None, "REF"))
 
     def test_the_reasons_as_the_user_reads_them(self):

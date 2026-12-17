@@ -3,9 +3,8 @@
 - the stored-data migration (meta_data/zz-staff/30_gender_gen1_codes.sql) moves exactly the codes
   register_domain/codelists.py names, in the Staff tables and pending change requests, and
   only an old code, so a re-run changes nothing;
-- an old code that comes in (form save, change request, file import) is stored as
+- an old code that comes in (form save, change request) is stored as
   the Master Data list has it, whichever codes that Master Data has;
-- the salutation rule (DA-593) holds with the new codes and with the old ones.
 
 Imports openg2p_registry_core, so it runs in the container. Repository files are read from this
 test's own location.
@@ -21,12 +20,10 @@ from unittest import mock
 
 sys.modules.setdefault("openg2p_registry_extensions", importlib.import_module("openg2p_registry_participant_extension"))
 from openg2p_registry_core.errors import G2PRegistryException  # noqa: E402
-from openg2p_registry_participant_extension.ingestion_pipeline.enricher_services import g2p_staff_enricher_services as staff_enricher  # noqa: E402
 from openg2p_registry_participant_extension.ingestion_pipeline.enricher_services.master_data_api import MasterDataUnavailable  # noqa: E402
 from openg2p_registry_participant_extension.register_domain import codelists  # noqa: E402
 from openg2p_registry_participant_extension.register_domain.services import choice_check as cc  # noqa: E402
 from openg2p_registry_participant_extension.register_domain.services import g2p_register_domain_service_staff as staff  # noqa: E402
-from openg2p_registry_participant_extension.register_domain.services import salutation_gender as sg  # noqa: E402
 from openg2p_registry_participant_extension.register_domain.services.renamed_code_validator import (  # noqa: E402
     DAAttributeValueValidator,
 )
@@ -247,10 +244,9 @@ class ApplyAndSaveWiringTests(unittest.TestCase):
         self.assertIn("await move_renamed_codes_when_applied(change_request, session, lambda: load_sections(STAFF_REGISTER_ID))",
                       body)
 
-    def test_a_staff_save_moves_the_code_before_the_salutation_check(self):
+    def test_a_staff_save_moves_the_code(self):
         body = self.source(staff).split("async def validate_domain_attributes", 1)[1].split("# ----", 1)[0]
-        self.assertLess(body.index("await move_renamed_codes(record, sections)"),
-                        body.index("await self._validate_salutation_and_gender(record, sections)"))
+        self.assertIn("await move_renamed_codes(record, sections)", body)
 
     def test_the_validator_is_registered_ahead_of_the_platforms(self):
         from openg2p_registry_participant_extension import app
@@ -276,55 +272,6 @@ class PlatformValidatorTests(unittest.TestCase):
 
     def test_with_the_check_off_nothing_is_read_or_changed(self):
         self.assertEqual(self.run_check([{"gender": "MALE"}], {}, enabled=False), [{"gender": "MALE"}])
-
-
-class ImportTests(unittest.TestCase):
-    """A Staff file row (code_of)."""
-
-    def code_of(self, value, gender):
-        with mock.patch.object(staff_enricher, "list_values", side_effect=lambda a: lists(gender)[a]):
-            return staff_enricher.code_of("gender", value, {"gender": ("GENDER", "Gender")})
-
-    def test_an_old_code_is_stored_as_the_new_code(self):
-        for read in (self.code_of,):
-            for value, gender, expected in [
-                ("MALE", NEW, "Male"), ("FEMALE", NEW, "Female"), ("Male", NEW, "Male"), ("female", NEW, "Female"),
-                ("MALE", BOTH, "Male"), ("male", BOTH, "Male"),
-                ("MALE", OLD, "MALE"), ("Male", OLD, "MALE"), (" Female ", OLD, "FEMALE"),
-                ("Other", NEW, "OTHER"),
-            ]:
-                with self.subTest(read=read.__name__, value=value, gender=list(gender)):
-                    self.assertEqual(read(value, gender), expected)
-
-    def test_an_exact_code_wins_over_a_case_insensitive_match(self):
-        twins = {"ab": "First", "AB": "Second"}
-        with mock.patch.object(staff_enricher, "list_values", side_effect=lambda a: twins):
-            self.assertEqual(staff_enricher.code_of("x", "AB", {"x": ("X", "X")}), "AB")
-
-    def test_a_value_not_in_the_list_still_names_the_new_choices(self):
-        with self.assertRaisesRegex(ValueError, r"Gender: 'XYZ' is not in the list. Use one of: Other, Unknown, Female, Male\."):
-            self.code_of("XYZ", BOTH)
-
-
-class SalutationTests(unittest.TestCase):
-    RULE = {"MR": ["Male"], "MRS": ["Female"], "MS": ["Female"], "MISS": ["Female"], "DR": []}
-
-    def test_the_rule_holds_for_new_and_old_codes(self):
-        for gender in ("Male", "MALE"):
-            self.assertIsNone(sg.problem("MR", gender, self.RULE))
-            self.assertIn("Choose Mr or Dr as the salutation", sg.problem("MRS", gender, self.RULE))
-        for gender in ("Female", "FEMALE"):
-            self.assertIsNone(sg.problem("MS", gender, self.RULE))
-            self.assertIn("Salutation: Mr is used with gender Male, and the gender is Female.", sg.problem("MR", gender, self.RULE))
-
-    def test_a_renamed_gender_is_no_change_of_an_old_record(self):
-        sections = [("Personal", {"panels": [{"widgets": [
-            {"widget": "select", "widget-id": "prefix", "widget-data-path": "reg.prefix", sg.KEY: self.RULE}]}]}, False)]
-        # Saved before the rule with a salutation that does not match; its gender is sent again moved to Male.
-        read = mock.AsyncMock(return_value={"prefix": "MRS", "gender": "MALE"})
-        asyncio.run(sg.check({"internal_record_id": "r1", "prefix": "MRS", "gender": "Male"}, sections, read))
-        with self.assertRaises(G2PRegistryException):
-            asyncio.run(sg.check({"internal_record_id": "r1", "prefix": "MRS", "gender": "OTHER"}, sections, read))
 
 
 if __name__ == "__main__":
