@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXT = ROOT / "da-extension/src/openg2p_registry_da_extension"
+EXT = ROOT / "participant-extension/src/openg2p_registry_participant_extension"
 SEED_DIRS = ("meta_data", "awe_meta_data")
 COMMENT_OR_LITERAL = re.compile(r"--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'", re.S)
 

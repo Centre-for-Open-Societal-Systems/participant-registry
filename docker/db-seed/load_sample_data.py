@@ -262,7 +262,7 @@ class Client:
         envelope = {
             "request_header": {
                 "request_id": uuid.uuid4().hex, "request_timestamp": datetime.now(timezone.utc).isoformat(),
-                "sender_app_mnemonic": "da-registry-sample-data", "sender_app_url": "http://da-registry",
+                "sender_app_mnemonic": "participant-registry-sample-data", "sender_app_url": "http://participant-registry",
             },
             "request_body": {"request_payload": payload, "pagination_request": pagination},
         }
@@ -542,7 +542,7 @@ class StaffSession:
         envelope = {
             "request_header": {"request_id": uuid.uuid4().hex,
                                "request_timestamp": datetime.now(timezone.utc).isoformat(),
-                               "sender_app_mnemonic": "da-registry-sample-data", "sender_app_url": "http://da-registry"},
+                               "sender_app_mnemonic": "participant-registry-sample-data", "sender_app_url": "http://participant-registry"},
             "request_body": {"request_payload": payload,
                              "pagination_request": pagination or {"current_page": 1, "page_size": 100}},
         }

@@ -8,7 +8,7 @@ FROM node:20-alpine AS builder
 
 RUN apk add --no-cache git bash
 
-WORKDIR /open/da-registry/ui/staff-ui
+WORKDIR /open/participant-registry/ui/staff-ui
 
 COPY ui/staff-ui/package.json ui/staff-ui/.npmrc ui/staff-ui/deps.json ./
 COPY ui/staff-ui/scripts ./scripts

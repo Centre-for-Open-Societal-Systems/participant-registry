@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-META = ROOT / "da-extension/src/openg2p_registry_da_extension/meta_data"
+META = ROOT / "participant-extension/src/openg2p_registry_participant_extension/meta_data"
 SAMPLE_FILES_TS = ROOT / "ui/staff-ui/overrides/src/oan/sampleFiles.ts"
 DOCKERFILE = ROOT / "docker/staff-ui/Dockerfile"
 CONFIG_ROW = re.compile(r"\('[^']+','[^']+','[^']+','([^']+)','[^']*','[^']*'\)")

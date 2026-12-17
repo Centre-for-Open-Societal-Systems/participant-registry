@@ -198,7 +198,7 @@ class RegistryDatabase:
         raise AssertionError(sql)
 
 
-SERVICE_ACCOUNT = "service-account-da-registry"  # what the platform stores, whatever the payload's created_by
+SERVICE_ACCOUNT = "service-account-participant-registry"  # what the platform stores, whatever the payload's created_by
 
 
 def resume_with(loader, monkeypatch, database):

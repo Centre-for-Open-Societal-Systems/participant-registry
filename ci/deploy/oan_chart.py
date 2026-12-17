@@ -212,8 +212,8 @@ def validate_prod(pin):
         raise ValueError("Prod must pin a chart of oan-helm's staging channel (repository/staging/)")
     if not re.fullmatch(PROD_VERSION, pin["version"]):
         raise ValueError("Prod must pin a staging rc (<version>-staging.<n> or <version>-rc.<n>), the chart UAT ran")
-    if (pin.get("environment"), pin.get("namespace"), pin.get("release")) != ("prod", "da-registry", "da-registry"):
-        raise ValueError("Prod pin must name environment prod, namespace da-registry and release da-registry")
+    if (pin.get("environment"), pin.get("namespace"), pin.get("release")) != ("prod", "participant-registry", "participant-registry"):
+        raise ValueError("Prod pin must name environment prod, namespace participant-registry and release participant-registry")
     if pin.get("promotionReady") is not True:
         raise ValueError("Prod pin must be promotion ready")
     if not re.fullmatch(r"[0-9a-f]{40}", pin.get("sourceCommit") or ""):

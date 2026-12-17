@@ -17,7 +17,7 @@ from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXT = ROOT / "da-extension/src/openg2p_registry_da_extension"
+EXT = ROOT / "participant-extension/src/openg2p_registry_participant_extension"
 MODELS = EXT / "register_domain/models"
 META = EXT / "meta_data"
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"

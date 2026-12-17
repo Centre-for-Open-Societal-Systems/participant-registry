@@ -1,7 +1,7 @@
 {
   "registry": {
     "repository": "https://raw.githubusercontent.com/Centre-for-Open-Societal-Systems/oan-helm/eb6908dd453d5e266237f2c12a309edbbdc9760f/repository/staging/",
-    "name": "openg2p-da-registry",
+    "name": "openg2p-participant-registry",
     "version": "1.0.1-staging.1",
     "sha256": "e71fa9ad8b6dfcf308125a39e9404e8566e74ad2d3b32fc05a810bc29029ca62",
     "sourceCommit": "16794c901ad503bf476425ddfbcf188f3b56c0b8",
@@ -9,8 +9,8 @@
     "platformVersion": "1.2.2-rc.614",
     "promotionReady": true,
     "environment": "prod",
-    "namespace": "da-registry",
-    "release": "da-registry",
+    "namespace": "participant-registry",
+    "release": "participant-registry",
     "upgradeFrom": [],
     "cluster": {
       "kubeconfigCredential": "prod-da-kubeconfig",

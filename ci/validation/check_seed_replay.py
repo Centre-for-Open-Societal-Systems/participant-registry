@@ -61,7 +61,7 @@ def main() -> None:
         env = [arg for key, value in settings.items()
                for arg in ("-e", f"REGISTRY_STAFF_PORTAL_API_DB_{key}={value}")]
         command("docker", "run", "--rm", "--network", name, *env,
-                "-e", "REGISTRY_EXTENSION_MODULE=openg2p_registry_da_extension",
+                "-e", "REGISTRY_EXTENSION_MODULE=openg2p_registry_participant_extension",
                 "--entrypoint", "python", API_IMAGE, "-m", "openg2p_registry_staff_api.main", "migrate")
 
         with tempfile.TemporaryDirectory() as directory:

@@ -21,7 +21,7 @@ def call() {
                 steps {
                     checkout scm
                     withCredentials([usernamePassword(credentialsId: 'oan-helm-fork-token', usernameVariable: 'GH_USER', passwordVariable: 'GH_TOKEN')]) {
-                        sh 'bash ci/deploy/require-green-checks.sh Centre-for-Open-Societal-Systems/da-registry "$(git rev-parse --verify HEAD)"'
+                        sh 'bash ci/deploy/require-green-checks.sh Centre-for-Open-Societal-Systems/participant-registry "$(git rev-parse --verify HEAD)"'
                     }
                 }
             }
@@ -42,7 +42,7 @@ def call() {
                           git clone --quiet --depth 1 --filter=blob:none --sparse \\
                             https://github.com/Centre-for-Open-Societal-Systems/oan-helm.git .oan-helm
                           git -C .oan-helm sparse-checkout set scripts/ci environments/staging/values
-                          bash .oan-helm/scripts/ci/deliver_staging.sh openg2p-da-registry da-registry da-registry da.yaml $sample
+                          bash .oan-helm/scripts/ci/deliver_staging.sh openg2p-participant-registry participant-registry participant-registry da.yaml $sample
                         '''
                     }
                 }

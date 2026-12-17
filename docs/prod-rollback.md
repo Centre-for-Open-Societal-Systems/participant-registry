@@ -1,6 +1,6 @@
 # Production rollback
 
-Production is release `da-registry` in namespace `da-registry` on ATI's oan-cluster, deployed by the operator actions
+Production is release `participant-registry` in namespace `participant-registry` on ATI's oan-cluster, deployed by the operator actions
 on `main` ([deployment](deployment.md#production)). This page is what to do before `prod-deploy`, and when a release
 has to go back.
 
@@ -17,13 +17,13 @@ So when an upgrade's startup or hooks changed the database, going back needs the
 
 ## Before `prod-deploy`
 
-1. Record the revision to return to: `helm -n da-registry history da-registry --max 3`. Use the last revision with
+1. Record the revision to return to: `helm -n participant-registry history participant-registry --max 3`. Use the last revision with
    status `deployed`. A `failed` revision cannot be a rollback target.
-2. Back up `da_registry` and `da_registry_idgenerator` (`pg_dump -Fc` on the registry database host), with a checksum,
+2. Back up `participant_registry` and `participant_registry_idgenerator` (`pg_dump -Fc` on the registry database host), with a checksum,
    copied off the host. Note the reference.
 3. Review the changes between the running chart's source commit and the pinned one (`sourceCommit` in
    `ci/deploy/oan-chart-prod.json`; the running one is `oan.org/source-commit` of its chart): `git log` and
-   `git diff --stat` of `da-extension/src/openg2p_registry_da_extension/{app.py,startup_migration.py,meta_data,awe_meta_data}`
+   `git diff --stat` of `participant-extension/src/openg2p_registry_participant_extension/{app.py,startup_migration.py,meta_data,awe_meta_data}`
    and the `CHANGELOG.md` entries between them, which name what a cluster needs first (Master Data lists, Keycloak
    settings). Mark each change as additive or one-way.
 4. Run `prod-dry-run`, then `prod-deploy` with `PROD_BACKUP_REF` set to the reference from step 2.
@@ -32,16 +32,16 @@ So when an upgrade's startup or hooks changed the database, going back needs the
 
 | Situation | What to do |
 | --- | --- |
-| `prod-deploy` failed | `--atomic` already restored the previous revision. Check `helm -n da-registry history da-registry` and the pods. If the db-seed hook had started, check the one-way changes from step 3; if any ran, continue as in the last row. |
-| Deployed, bad, no one-way change | Pin the previous version again in `oan-chart-prod.json` (add the running one to `upgradeFrom`) through a pull request to `main`, then `prod-dry-run` and `prod-deploy`. In an emergency the `admin` operator may run `helm -n da-registry rollback da-registry <revision> --wait --timeout 15m` first, then revert the pin in git the same day. |
-| Deployed, bad, a one-way change ran | Close intake. Restore the backup from step 2, then `helm -n da-registry rollback da-registry <revision> --wait --timeout 15m`, then revert the pin in git. Keycloak accounts made in between stay; remove them in Keycloak if their records are gone. |
+| `prod-deploy` failed | `--atomic` already restored the previous revision. Check `helm -n participant-registry history participant-registry` and the pods. If the db-seed hook had started, check the one-way changes from step 3; if any ran, continue as in the last row. |
+| Deployed, bad, no one-way change | Pin the previous version again in `oan-chart-prod.json` (add the running one to `upgradeFrom`) through a pull request to `main`, then `prod-dry-run` and `prod-deploy`. In an emergency the `admin` operator may run `helm -n participant-registry rollback participant-registry <revision> --wait --timeout 15m` first, then revert the pin in git the same day. |
+| Deployed, bad, a one-way change ran | Close intake. Restore the backup from step 2, then `helm -n participant-registry rollback participant-registry <revision> --wait --timeout 15m`, then revert the pin in git. Keycloak accounts made in between stay; remove them in Keycloak if their records are gone. |
 
 Do not use the "Return to this version" commands of oan-helm `releases/history/staging/`: they apply the staging
 values and `--reset-values`, which would replace ATI's settings.
 
 ## After any rollback
 
-- The running image digests equal those of the previous chart (`kubectl -n da-registry get pods -o jsonpath=...imageID`).
-- The db-seed hook finished (`kubectl -n da-registry logs job/da-registry-db-seed`; the DA chart has no sanity hook),
-  and a staff user can sign in at `https://da-registry-oan.ati.gov.et`.
+- The running image digests equal those of the previous chart (`kubectl -n participant-registry get pods -o jsonpath=...imageID`).
+- The db-seed hook finished (`kubectl -n participant-registry logs job/participant-registry-db-seed`; the DA chart has no sanity hook),
+  and a staff user can sign in at `https://participant-registry-oan.ati.gov.et`.
 - Record the rollback, the backup reference and the revisions in the release ticket.

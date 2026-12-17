@@ -28,8 +28,8 @@ class CentralChartTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.path = Path(self.temp.name) / "package.tgz"
         self.pin = {"repository": BASE + "a" * 40 + "/repository/",
-                    "name": "openg2p-da-registry", "version": "1.0.0-dev.17", "platformVersion": "1.2.2-rc.614",
-                    "promotionReady": True, "environment": "dev", "namespace": "da-registry", "release": "da-registry"}
+                    "name": "openg2p-participant-registry", "version": "1.0.0-dev.17", "platformVersion": "1.2.2-rc.614",
+                    "promotionReady": True, "environment": "dev", "namespace": "participant-registry", "release": "participant-registry"}
 
     def package(self, *, child_version="1.2.2-rc.614", name=None, gate=False):
         info = {"name": name or self.pin["name"], "version": self.pin["version"], "appVersion": self.pin["platformVersion"],
@@ -206,7 +206,7 @@ class ImageCspTests(unittest.TestCase):
         chart.require_image_csp({})
 
     def test_a_deploy_stops_on_values_whose_csp_misses_the_host(self):
-        pin = {"repository": BASE + "a" * 40 + "/repository/", "name": "openg2p-da-registry", "version": "1.0.0-dev.17",
+        pin = {"repository": BASE + "a" * 40 + "/repository/", "name": "openg2p-participant-registry", "version": "1.0.0-dev.17",
                "sha256": "c" * 64}
         body = yaml.safe_dump(public_values("'self' blob: data: https://" + OLD_HOST)).encode()
         pin["values"] = {"path": "environments/dev/values/da.yaml", "sha256": hashlib.sha256(body).hexdigest()}
@@ -225,9 +225,9 @@ class ImageCspTests(unittest.TestCase):
 class CommittedProfileTests(unittest.TestCase):
     def test_profile_targets_the_live_da_release(self):
         pin = committed_pin()
-        self.assertEqual(pin["name"], "openg2p-da-registry")
+        self.assertEqual(pin["name"], "openg2p-participant-registry")
         self.assertEqual(pin["version"], "1.0.0-dev.24")
-        self.assertEqual((pin["release"], pin["namespace"], pin["environment"]), ("da-registry", "da-registry", "dev"))
+        self.assertEqual((pin["release"], pin["namespace"], pin["environment"]), ("participant-registry", "participant-registry", "dev"))
         self.assertEqual(pin["values"]["path"], "environments/dev/values/da.yaml")
 
     def test_values_url_names_the_chart_commit(self):

@@ -4,7 +4,7 @@ from pathlib import Path
 
 LANGUAGE_SEED = (
     Path(__file__).resolve().parents[1]
-    / "da-extension/src/openg2p_registry_da_extension"
+    / "participant-extension/src/openg2p_registry_participant_extension"
     / "meta_data/registry-configurations/registry_languages.sql"
 )
 LANGUAGE_ROW = r"\('[0-9a-f-]{36}',\s*'([^']+)',"

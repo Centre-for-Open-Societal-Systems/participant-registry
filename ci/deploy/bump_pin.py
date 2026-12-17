@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GIT = "https://github.com/Centre-for-Open-Societal-Systems/oan-helm.git"
 RAW = "https://raw.githubusercontent.com/Centre-for-Open-Societal-Systems/oan-helm/"
 ROLE = "registry"
-CHART = "openg2p-da-registry"
+CHART = "openg2p-participant-registry"
 VALUES_PATH = "environments/dev/values/da.yaml"
 LIMIT = 32 * 1024 * 1024
 

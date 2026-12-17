@@ -27,7 +27,7 @@ For example, these overrides replace the same paths inside `.app/`:
 ## Commands
 
 ```bash
-cd da-registry/ui/staff-ui
+cd participant-registry/ui/staff-ui
 npm install            # clone only if .app/ is missing, apply overrides, install deps
 npm run dev            # apply overrides, skip clone, start Next
 npm run build          # apply overrides, skip clone, build Next
@@ -50,7 +50,7 @@ read-only.
 The image has no `.app/`, so `npm install` clones once. `npm run build` then skips the clone and applies `overrides/` before the Next build.
 
 ```bash
-cd da-registry
+cd participant-registry
 docker build -f docker/staff-ui/Dockerfile \
-  -t openg2p/openg2p-da-registry-staff-ui:local .
+  -t openg2p/openg2p-participant-registry-staff-ui:local .
 ```

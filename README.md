@@ -1,13 +1,15 @@
-# DA Registry (OpenG2P)
+# Participant Registry (OpenG2P)
 
-The Development Agent (DA) Registry for OAN Ethiopia, built on the OpenG2P
-registry platform. It holds the profile of every Development Agent: name,
-Fayda ID, personal details, contact, education and position, and posting
-(Region / Zone / Woreda / Kebele). DA workflow lives in the separate Frappe DA
-Services, which read DA records from this registry.
+The Participant Registry for OAN Ethiopia, built on the OpenG2P registry
+platform: the record of organisations that work with OAN, starting with banks,
+and of the staff who act for them. Approved staff records become sign-in
+accounts in Keycloak's `partner` realm, used by A2C and the partner APIs.
 
-This repository only adds the DA domain on top of the platform images; it
-follows the same build model as the farmer registry.
+This repository started as a copy of
+[da-registry](https://github.com/Centre-for-Open-Societal-Systems/da-registry)
+(`develop` at `d17b942`) and follows the same build model. **Work in
+progress:** the DA domain described below is still in place and is being
+replaced by the Organisation and Staff registers.
 
 How the registry reaches each environment, and the reporting views: [deployment](docs/deployment.md). How a
 version is numbered and promoted: [release](docs/release.md). What changed: [CHANGELOG.md](CHANGELOG.md).
@@ -16,7 +18,7 @@ version is numbered and promoted: [release](docs/release.md). What changed: [CHA
 
 | Path | What it is |
 |---|---|
-| `da-extension/` | Python extension: DA model, domain rules, ID prefix, file-import enricher, seed metadata, Jinja templates |
+| `participant-extension/` | Python extension: DA model, domain rules, ID prefix, file-import enricher, seed metadata, Jinja templates |
 | `docker/*/Dockerfile` | Thin native registry-platform images for the DA APIs, worker/beat, UI and seed job |
 | `ui/staff-ui/` | Pinned upstream Staff UI materialization with an empty DA override layer for future UI additions |
 | `docker/db-seed/` | db-seed image: the extension's configuration only (metadata, AWE seed, templates) |
@@ -24,7 +26,7 @@ version is numbered and promoted: [release](docs/release.md). What changed: [CHA
 | `docker/local-dev/` | Config for the local stack (Keycloak, IAM, AWE, ID generator, Postgres, geo seed) |
 | `import-templates/` | Blank CSV and Excel templates for bulk import (DA and Staff) |
 | `docker-compose.yml` | Self-contained local stack |
-| `Jenkinsfile`, `ci/pipelines/` | CI/CD: builds and pushes images to ECR (`eoan/da-registry/<component>-<RP version>`, tag `<version>-<branch>.<build>` from `init.yaml`); on `develop`, also upgrades the existing dev release `da-registry` (namespace `da-registry`) |
+| `Jenkinsfile`, `ci/pipelines/` | CI/CD: builds and pushes images to ECR (`eoan/participant-registry/<component>-<RP version>`, tag `<version>-<branch>.<build>` from `init.yaml`); on `develop`, also upgrades the existing dev release `participant-registry` (namespace `participant-registry`) |
 | `ci/deploy/` | The pinned central chart: `oan-chart.json` (oan-helm commit, chart version, archive and public-values SHA-256), `oan_chart.py` (download and verification), see `ci/deploy/README.md` |
 | `ci/deploy-dev.sh` | The dev deploy the Jenkinsfile runs: verified chart and values, `helm upgrade --reset-values` on the existing release, never an install |
 | `test/` | Unit tests of the chart pin consumer |
@@ -270,9 +272,9 @@ example while a data PR is open), point the jobs at it:
 
 ```bash
 OPENG2P_DATA_PATH=/path/to/openg2p-data OPENG2P_DATA_DIR=/openg2p-data-local \
-  docker compose run --rm da-registry-codelist-seed && \
+  docker compose run --rm participant-registry-codelist-seed && \
 OPENG2P_DATA_PATH=/path/to/openg2p-data OPENG2P_DATA_DIR=/openg2p-data-local \
-  docker compose run --rm da-registry-db-seed
+  docker compose run --rm participant-registry-db-seed
 ```
 
 On a cluster the Master Data db-seed image (openg2p-data's
@@ -307,8 +309,8 @@ What checks a change, where it runs, the lint rules and the coverage baseline: [
 The extension tests import the platform, so run them inside an image:
 
 ```bash
-docker cp da-extension/tests da-registry-staff-api:/tmp/da-tests
-docker exec -w /tmp da-registry-staff-api python -m unittest discover -s /tmp/da-tests -t /tmp
+docker cp participant-extension/tests participant-registry-staff-api:/tmp/da-tests
+docker exec -w /tmp participant-registry-staff-api python -m unittest discover -s /tmp/da-tests -t /tmp
 ```
 
 ## Platform version
@@ -328,7 +330,7 @@ registries. Keep the component Dockerfiles and chart dependency in step:
   The 1.2 staff UI reads geo levels through Master Data's `/geo/*` API, which 1.1.0 has.
 - Master Data access: on 1.2 the registry services read geo and code lists over the
   Master Data API with a client-credentials token (`*_MASTER_DATA_API_URL`, `_TOKEN_URL`,
-  `_CLIENT_ID`, `_CLIENT_SECRET`; locally the `da-registry-backend` Keycloak client). Without
+  `_CLIENT_ID`, `_CLIENT_SECRET`; locally the `participant-registry-backend` Keycloak client). Without
   it the staff form saves DAs with empty Region / Zone / Woreda / Kebele names. In Helm the
   subchart sets these from `global.masterDataApiUrl` and `global.authClientId`, the celery
   worker included; the DA import enricher uses the same API, so no pod reads the Master
@@ -336,7 +338,7 @@ registries. Keep the component Dockerfiles and chart dependency in step:
 
 When the version moves, re-check:
 
-- `da-extension/.../register_domain/temporary_platform_overrides.py`: the one
+- `participant-extension/.../register_domain/temporary_platform_overrides.py`: the one
   temporary in-process workaround (IAM permission lookup across registries); the platform image is not modified. Drop each one once
   OpenG2P fixes it in the pinned platform image.
 
@@ -358,7 +360,7 @@ Requested protection for `develop` and `staging` (set by an organisation admin):
 
 **This repository**
 
-- Jenkins job: OAN Registries & Dashboard » da-registry
-- `develop`: builds, publishes and deploys to New Dev (namespace `da-registry`)
+- Jenkins job: OAN Registries & Dashboard » participant-registry
+- `develop`: builds, publishes and deploys to New Dev (namespace `participant-registry`)
 - `staging`: promotes the chart and images New Dev ran for this tree to staging
 - Versions: `eoan/<repo>/<component>-<platform version>:<init.yaml version>-develop.<build>` on `develop`; staging promotes those same digests under a `<version>-staging.<n>` chart; a release is `<version>` from `main` (OpenG2P versioning: `-develop.N`, `-rc.N` pre-releases)

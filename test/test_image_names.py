@@ -1,4 +1,4 @@
-"""Image names: eoan/da-registry/<image>[-<rpVersion>]:<version>-<branch>.<build>. version from init.yaml,
+"""Image names: eoan/participant-registry/<image>[-<rpVersion>]:<version>-<branch>.<build>. version from init.yaml,
 rpVersion from Chart.yaml appVersion, which every platform Dockerfile's ARG RP_VERSION default must equal.
 
 Standard library only (runs on the Jenkins agent's stock Python).
@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("image_names", ROOT / "ci/image_names.py")
 image_names = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(image_names)
-CHART = (ROOT / "helm/openg2p-da-registry/Chart.yaml").read_text(encoding="utf-8")
+CHART = (ROOT / "helm/openg2p-participant-registry/Chart.yaml").read_text(encoding="utf-8")
 RP = re.search(r"(?m)^appVersion: (\S+)$", CHART).group(1)
 VERSION = re.search(r"(?m)^version: (\S+)$", (ROOT / "init.yaml").read_text(encoding="utf-8")).group(1)
 PLATFORM_DOCKERFILES = ("staff-api", "partner-api", "celery", "db-seed", "sanity-tests")
@@ -25,7 +25,7 @@ PLATFORM_DOCKERFILES = ("staff-api", "partner-api", "celery", "db-seed", "sanity
 class ImageNameTests(unittest.TestCase):
     def test_platform_images_carry_the_platform_version_of_the_chart(self):
         for image in image_names.PLATFORM_IMAGES:
-            self.assertEqual(image_names.repository(image), "eoan/da-registry/%s-%s" % (image, RP))
+            self.assertEqual(image_names.repository(image), "eoan/participant-registry/%s-%s" % (image, RP))
 
     def test_da_builds_only_platform_images(self):
         self.assertEqual(image_names.OTHER_IMAGES, ())
@@ -39,8 +39,8 @@ class ImageNameTests(unittest.TestCase):
                 image_names.repository(image)
 
     def test_legacy_names_are_the_repositories_before_eoan(self):
-        self.assertEqual(image_names.legacy("staff-api"), "openg2p/da-registry/staff-api")
-        self.assertEqual(image_names.legacy("sanity-tests"), "openg2p/da-registry/sanity-tests")
+        self.assertEqual(image_names.legacy("staff-api"), "openg2p/participant-registry/staff-api")
+        self.assertEqual(image_names.legacy("sanity-tests"), "openg2p/participant-registry/sanity-tests")
 
     def test_init_yaml_holds_a_release_version(self):
         self.assertRegex(VERSION, r"^\d+\.\d+\.\d+$")
@@ -73,8 +73,8 @@ class ImageNameTests(unittest.TestCase):
 
     def test_command_line(self):
         for argv, expected in ((["tag", "develop", "12"], VERSION + "-develop.12"),
-                               (["repository", "db-seed"], "eoan/da-registry/db-seed-" + RP),
-                               (["legacy", "celery"], "openg2p/da-registry/celery"),
+                               (["repository", "db-seed"], "eoan/participant-registry/db-seed-" + RP),
+                               (["legacy", "celery"], "openg2p/participant-registry/celery"),
                                (["platform"], RP)):
             done = subprocess.run([sys.executable, str(ROOT / "ci/image_names.py")] + argv, stdout=subprocess.PIPE,
                                   universal_newlines=True, check=True)

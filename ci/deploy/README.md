@@ -1,6 +1,6 @@
 # Pinned central chart for the dev deploy
 
-The DA registry deploys the chart `openg2p-da-registry` and its public dev values from
+The DA registry deploys the chart `openg2p-participant-registry` and its public dev values from
 oan-helm, both pinned to one immutable oan-helm commit in `oan-chart.json` and verified by
 SHA-256 before Helm sees them. There is no local chart source, no dependency update, no
 moving branch URL and no `--reuse-values`.
@@ -10,15 +10,15 @@ moving branch URL and no `--reuse-values`.
 | Field | Meaning |
 |---|---|
 | `repository` | `https://raw.githubusercontent.com/Centre-for-Open-Societal-Systems/oan-helm/<release commit>/repository/` |
-| `name`, `version` | chart `openg2p-da-registry` and its release version |
-| `sha256` | SHA-256 of the chart archive `openg2p-da-registry-<version>.tgz` |
+| `name`, `version` | chart `openg2p-participant-registry` and its release version |
+| `sha256` | SHA-256 of the chart archive `openg2p-participant-registry-<version>.tgz` |
 | `values.path`, `values.sha256`, `values.url` | public values `environments/dev/values/da.yaml` at the same commit, its SHA-256 and its URL (the URL must be the file at the `repository` commit) |
-| `release`, `namespace` | the existing release `da-registry` in namespace `da-registry` |
+| `release`, `namespace` | the existing release `participant-registry` in namespace `participant-registry` |
 | `platformVersion` | registry-platform version of the chart's `openg2p-registry` dependency; must equal the images' `RP_VERSION` |
 
 ## Production pin
 
-`oan-chart-prod.json` pins what production (ATI's oan-cluster, release `da-registry`, namespace `da-registry`) runs:
+`oan-chart-prod.json` pins what production (ATI's oan-cluster, release `participant-registry`, namespace `participant-registry`) runs:
 an rc of oan-helm's `repository/staging/` at a full commit with its SHA-256, ATI's values
 (`environments/ati/values/{domain,hosts/da,da}.yaml`) and `install/hosts-check.sh` at one oan-helm commit with their
 SHA-256, the versions production may be upgraded from (`upgradeFrom`), and the kubeconfig credential and API server.
@@ -45,7 +45,7 @@ the platform version changes, `RP_VERSION` in the Jenkinsfile and the Dockerfile
    file changes in its own PRs, so the commit that published the archive may have older values).
 2. `repository` and `values.url`: replace the 40-hex commit with that commit. They must name the same commit.
 3. `version`: the released chart version.
-4. `sha256`: `sha256sum openg2p-da-registry-<version>.tgz` of the archive at that commit.
+4. `sha256`: `sha256sum openg2p-participant-registry-<version>.tgz` of the archive at that commit.
 5. `values.sha256`: `sha256sum environments/dev/values/da.yaml` at that commit.
 6. Run `python3 -m unittest discover -s test -p test_oan_chart.py` and
    `python3 ci/deploy/oan_chart.py prefetch registry`, which downloads and verifies both files.
@@ -88,7 +88,7 @@ build fails with no rollback.
 
 ## Chart delivery
 
-A develop build packages `helm/openg2p-da-registry` with its images (stage `Package chart`, `ci/deploy/package-chart.sh`, using
+A develop build packages `helm/openg2p-participant-registry` with its images (stage `Package chart`, `ci/deploy/package-chart.sh`, using
 `scripts/ci/package_chart.py` of oan-helm). The version comes from git: `0.0.0-develop.<commit count>`. `ci/deploy-dev.sh` installs
 that archive. After a successful deploy, stage `Publish chart` (`ci/deploy/publish-chart.sh`) adds the same file to
 `repository/develop/` of oan-helm, whose workflow updates the index, changelog and rollback history. If publishing fails the stage

@@ -20,8 +20,8 @@ clusters:
 """
 
 
-def metadata(version, chart="openg2p-da-registry"):
-    return json.dumps({"name": "da-registry", "chart": chart, "version": version, "status": "deployed"})
+def metadata(version, chart="openg2p-participant-registry"):
+    return json.dumps({"name": "participant-registry", "chart": chart, "version": version, "status": "deployed"})
 
 
 class CommittedProdPinTests(unittest.TestCase):
@@ -90,7 +90,7 @@ class ProdPinRulesTests(unittest.TestCase):
 
     def test_other_release_is_rejected(self):
         self.pin["namespace"] = "farmer"
-        self.rejected("namespace da-registry")
+        self.rejected("namespace participant-registry")
 
 
 class RequireCurrentTests(unittest.TestCase):

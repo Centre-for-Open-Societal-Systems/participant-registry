@@ -92,6 +92,6 @@ def test_the_copies_were_taken_from_the_pinned_staff_ui():
 
 
 def test_the_rejection_message_has_its_translation():
-    sql = (ROOT / "da-extension/src/openg2p_registry_da_extension/meta_data/registry-configurations/"
+    sql = (ROOT / "participant-extension/src/openg2p_registry_participant_extension/meta_data/registry-configurations/"
            "zz_da_translation_overrides.sql").read_text(encoding="utf-8")
     assert "'toast_rejection_submitted', 'Rejection submitted'" in sql

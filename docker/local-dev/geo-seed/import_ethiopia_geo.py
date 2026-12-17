@@ -7,13 +7,13 @@ The Master Data Service ships with no bulk-import endpoint (confirmed against
 its OpenAPI schema), so this writes directly to Postgres — the same approach
 the platform's own db-seed images use for their own seed data.
 
-Usage (from repo root, against a running da_master_data_db):
-    docker cp docker/local-dev/geo-seed/import_ethiopia_geo.py da-registry-postgres:/tmp/
-    docker exec da-registry-postgres python3 /tmp/import_ethiopia_geo.py \
+Usage (from repo root, against a running master_data_db):
+    docker cp docker/local-dev/geo-seed/import_ethiopia_geo.py participant-registry-postgres:/tmp/
+    docker exec participant-registry-postgres python3 /tmp/import_ethiopia_geo.py \
         --regions /path/to/regions.xml --zones /path/to/zones.xml \
         --woredas /path/to/woredas.xml --kebeles /path/to/kebele.sql \
         --out /tmp/ethiopia_geo_seed.sql
-    docker exec -i da-registry-postgres psql -U postgres -d da_master_data_db -f /tmp/ethiopia_geo_seed.sql
+    docker exec -i participant-registry-postgres psql -U postgres -d master_data_db -f /tmp/ethiopia_geo_seed.sql
 
 This script only *generates* the SQL file (no DB driver dependency needed) —
 run it anywhere Python 3 is available, then apply the generated file with psql.

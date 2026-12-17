@@ -1,17 +1,17 @@
 """The ECR names of the DA Registry images (oan-helm docs/release/naming-standard.md, section 6).
 
-    eoan/da-registry/<image>[-<rpVersion>]:<version>-<branch>.<build>
+    eoan/participant-registry/<image>[-<rpVersion>]:<version>-<branch>.<build>
 
-    eoan/da-registry/staff-api-1.2.2-rc.614:1.0.0-develop.90     an OpenG2P platform role
+    eoan/participant-registry/staff-api-1.2.2-rc.614:1.0.0-develop.90     an OpenG2P platform role
 
 <version> is in init.yaml at the root of this repository. <rpVersion>, the OpenG2P registry platform the images are
-built on, is appVersion of helm/openg2p-da-registry/Chart.yaml, and every platform Dockerfile's ARG RP_VERSION
+built on, is appVersion of helm/openg2p-participant-registry/Chart.yaml, and every platform Dockerfile's ARG RP_VERSION
 default equals it (test/test_image_names.py). Only the six images built on the platform carry -<rpVersion>, so a
 platform bump starts new repositories for them. <build> is the Jenkins build number. The pipeline, the chart
 packaging and the deploy all take the names from here.
 
-Releases deployed before these names run openg2p/da-registry/<image>:<commit12> or
-eoan/da-registry/<image>-<rpVersion>:0.0.0-develop.<build>; legacy() names the first, the settings template
+Releases deployed before these names run openg2p/participant-registry/<image>:<commit12> or
+eoan/participant-registry/<image>-<rpVersion>:0.0.0-develop.<build>; legacy() names the first, the settings template
 of a new repository.
 
     image_names.py tag <branch> <build>     the image tag of a build
@@ -26,10 +26,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CHART = ROOT / "helm/openg2p-da-registry/Chart.yaml"
+CHART = ROOT / "helm/openg2p-participant-registry/Chart.yaml"
 INIT = ROOT / "init.yaml"
-PATH = "eoan/da-registry"
-LEGACY_PATH = "openg2p/da-registry"
+PATH = "eoan/participant-registry"
+LEGACY_PATH = "openg2p/participant-registry"
 # The OpenG2P registry platform roles: their images are built FROM openg2p/openg2p-registry-<role>:<rpVersion>.
 PLATFORM_IMAGES = ("staff-api", "partner-api", "celery", "db-seed", "sanity-tests", "staff-ui")
 # DA builds no connector and no dashboard (DA records agents, not farmers), so every image is a platform role.

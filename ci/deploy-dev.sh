@@ -2,8 +2,8 @@
 # Upgrade the DA registry release on the dev cluster with the chart this build packaged.
 #
 # The "Deploy to Development" stage of ci/pipelines/dev.groovy runs this on an oan-ci-deploy agent
-# with the da-registry-newdev-kubeconfig credential (DEV_KUBECONFIG_CRED_ID), against the release
-# da-registry in the namespace da-registry. A deploy by hand is the same command:
+# with the participant-registry-newdev-kubeconfig credential (DEV_KUBECONFIG_CRED_ID), against the release
+# participant-registry in the namespace participant-registry. A deploy by hand is the same command:
 #
 #   KUBECONFIG=<kubeconfig> AWS_ACCOUNT_ID=<id> ./ci/deploy-dev.sh <12-char-commit-sha>
 #
@@ -28,7 +28,7 @@
 #   AWS_ACCOUNT_ID   owner of the ECR registry                                           required
 #   KUBECONFIG       kubeconfig for the dev cluster                                      required
 #   AWS_REGION       default ap-south-1
-#   (image repositories: eoan/da-registry/<component>-<RP version>, from ci/image_names.py)
+#   (image repositories: eoan/participant-registry/<component>-<RP version>, from ci/image_names.py)
 #   BUILT_CHART_DIR  folder with the archive this build packaged (Jenkins sets it); else the pinned chart
 #   HELM_TIMEOUT     default 20m
 #   ROLLOUT_TIMEOUT  per-Deployment rollout wait, default 420s
@@ -116,7 +116,7 @@ registry:
       DA_KEYCLOAK_USERS_ENABLED: 'true'
       DA_KEYCLOAK_RECORD_ATTRIBUTE: 'da_id'
       DA_KEYCLOAK_RETRY_SECONDS: '120'
-      DA_KEYCLOAK_ROLES: '{"DEVELOPMENT_AGENT": ["oan-client:Development Agent"], "SENIOR_DA": ["oan-client:Development Agent"], "SUPERVISOR": ["da-registry-staff-portal:Data Editor", "oan-client:Supervisor"], "EXECUTIVE_OFFICER": ["da-registry-staff-portal:Data Editor", "oan-client:Executive"], "COMMUNICATION_OFFICER": ["oan-client:Communications Officer"], "ADMIN": ["da-registry-staff-portal:Data Editor", "da-registry-staff-portal:Integration Manager", "da-registry-staff-portal:Intake Officer", "oan-client:Supervisor", "oan-client:OAN Administrator"]}'
+      DA_KEYCLOAK_ROLES: '{"DEVELOPMENT_AGENT": ["oan-client:Development Agent"], "SENIOR_DA": ["oan-client:Development Agent"], "SUPERVISOR": ["participant-registry-staff-portal:Data Editor", "oan-client:Supervisor"], "EXECUTIVE_OFFICER": ["participant-registry-staff-portal:Data Editor", "oan-client:Executive"], "COMMUNICATION_OFFICER": ["oan-client:Communications Officer"], "ADMIN": ["participant-registry-staff-portal:Data Editor", "participant-registry-staff-portal:Integration Manager", "participant-registry-staff-portal:Intake Officer", "oan-client:Supervisor", "oan-client:OAN Administrator"]}'
   celeryBeat:
     enabled: true
     image: {repository: '${IMAGE[celery]}', tag: '${TAG}'}
