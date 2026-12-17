@@ -1,7 +1,6 @@
 # ruff: noqa: E402
 import asyncio
 import logging
-import sys
 
 from .config import Settings
 
@@ -12,24 +11,8 @@ from openg2p_fastapi_common.context import dbengine
 from openg2p_registry_core.app import Initializer as CoreInitializer
 
 from .register_domain.factory import G2PRegisterDomainFactory
-from .register_domain.models import (
-    G2PIntakeFormDA,
-    G2PIntakeFormDependent,
-    G2PIntakeFormQualification,
-    G2PIntakeFormStaff,
-    G2PRegisterDA,
-    G2PRegisterDependent,
-    G2PRegisterHistoryDA,
-    G2PRegisterHistoryDependent,
-    G2PRegisterHistoryQualification,
-    G2PRegisterHistoryStaff,
-    G2PRegisterQualification,
-    G2PRegisterStaff,
-)
+from .register_domain.models import G2PIntakeFormStaff, G2PRegisterHistoryStaff, G2PRegisterStaff
 from .register_domain.services import (
-    G2PRegisterDomainServiceDA,
-    G2PRegisterDomainServiceDependent,
-    G2PRegisterDomainServiceQualification,
     G2PRegisterDomainServiceStaff,
     install_da_attribute_value_validator,
     install_da_awe_proxy_service,
@@ -79,9 +62,6 @@ class Initializer(BaseInitializer):
         install_da_awe_proxy_service()
 
         G2PRegisterDomainFactory()
-        G2PRegisterDomainServiceDA()
-        G2PRegisterDomainServiceQualification()
-        G2PRegisterDomainServiceDependent()
         G2PRegisterDomainServiceStaff()
 
     async def fastapi_app_startup(self, app):
@@ -92,32 +72,12 @@ class Initializer(BaseInitializer):
         # which can fire more than once per process.
         await self._migrate_extension_tables()
 
-        # DA push status and exceptions list, staff API only: they return DA
-        # names and Fayda IDs, so they sit behind the staff token and its
-        # permissions, not on the partner API, which checks no caller.
-        # Mounted here because every initializer builds its own FastAPI app and
-        # the staff API's is the one served; this hook receives that app.
-        if "openg2p_registry_staff_api" in sys.modules:
-            from .staff_api import DAIngestStatusController
-
-            app.include_router(DAIngestStatusController().router)
-            _logger.info("Mounted POST /da/get_push_status and /da/search_exceptions")
-
     def migrate_database(self, args):
         asyncio.run(self._migrate_extension_tables())
 
     async def _migrate_extension_tables(self):
-        _logger.info("Migrating DA extension tables")
+        _logger.info("Migrating extension tables")
 
-        await G2PRegisterDA.create_migrate()
-        await G2PRegisterHistoryDA.create_migrate()
-        await G2PIntakeFormDA.create_migrate()
-        await G2PRegisterQualification.create_migrate()
-        await G2PRegisterHistoryQualification.create_migrate()
-        await G2PIntakeFormQualification.create_migrate()
-        await G2PRegisterDependent.create_migrate()
-        await G2PRegisterHistoryDependent.create_migrate()
-        await G2PIntakeFormDependent.create_migrate()
         await G2PRegisterStaff.create_migrate()
         await G2PRegisterHistoryStaff.create_migrate()
         await G2PIntakeFormStaff.create_migrate()
@@ -126,15 +86,6 @@ class Initializer(BaseInitializer):
         # The catalog is read first; an ALTER runs only for a missing column,
         # with a lock timeout and retries (see startup_migration.py).
         models = [
-            G2PRegisterDA,
-            G2PRegisterHistoryDA,
-            G2PIntakeFormDA,
-            G2PRegisterQualification,
-            G2PRegisterHistoryQualification,
-            G2PIntakeFormQualification,
-            G2PRegisterDependent,
-            G2PRegisterHistoryDependent,
-            G2PIntakeFormDependent,
             G2PRegisterStaff,
             G2PRegisterHistoryStaff,
             G2PIntakeFormStaff,
@@ -146,6 +97,6 @@ class Initializer(BaseInitializer):
         # Columns, defaults, indexes and triggers added after the first release,
         # then the data backfills: only what is missing, never waiting on a
         # table lock without limit. See startup_migration.py.
-        # One active record per Fayda ID in the Staff register as well (the DA register has it already).
+        # One active record per Fayda ID in the Staff register.
         unique_fayda_on(G2PRegisterStaff.__tablename__)
         await migrate(dbengine.get())

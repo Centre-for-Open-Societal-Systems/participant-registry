@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Upgrade the DA registry release on the dev cluster with the chart this build packaged.
+# Upgrade the Participant Registry release on the dev cluster with the chart this build packaged.
 #
 # The "Deploy to Development" stage of ci/pipelines/dev.groovy runs this on an oan-ci-deploy agent
 # with the participant-registry-newdev-kubeconfig credential (DEV_KUBECONFIG_CRED_ID), against the release
@@ -105,18 +105,8 @@ registry:
   celeryWorker:
     enabled: true
     image: {repository: '${IMAGE[celery]}', tag: '${TAG}'}
-    # Dev only (18 Nov 2026, for the team demo): a Keycloak account for each
-    # approved person (docs/keycloak-users.md). Keycloak mails each new account
-    # a link to set its own password (dev's realm has its email settings); no
-    # account is given a password here. The
-    # worker signs in with its DA_AWE_* client; that client's service account
-    # needs the realm-management roles manage-users, view-users, query-users
-    # and view-clients in realm staff. The attribute is the one created on dev.
-    envVars:
-      DA_KEYCLOAK_USERS_ENABLED: 'true'
-      DA_KEYCLOAK_RECORD_ATTRIBUTE: 'da_id'
-      DA_KEYCLOAK_RETRY_SECONDS: '120'
-      DA_KEYCLOAK_ROLES: '{"DEVELOPMENT_AGENT": ["oan-client:Development Agent"], "SENIOR_DA": ["oan-client:Development Agent"], "SUPERVISOR": ["participant-registry-staff-portal:Data Editor", "oan-client:Supervisor"], "EXECUTIVE_OFFICER": ["participant-registry-staff-portal:Data Editor", "oan-client:Executive"], "COMMUNICATION_OFFICER": ["oan-client:Communications Officer"], "ADMIN": ["participant-registry-staff-portal:Data Editor", "participant-registry-staff-portal:Integration Manager", "participant-registry-staff-portal:Intake Officer", "oan-client:Supervisor", "oan-client:OAN Administrator"]}'
+    # The Keycloak worker (keycloak_users.py) stays off: it still reads da-registry's DA tables,
+    # until it is rewritten for the bank staff register and the partner realm.
   celeryBeat:
     enabled: true
     image: {repository: '${IMAGE[celery]}', tag: '${TAG}'}
@@ -127,11 +117,8 @@ registry:
     enabled: true
     image: {repository: '${IMAGE[db-seed]}', tag: '${TAG}'}
   sanity:
-    enabled: true
+    enabled: false  # until the register's own sanity overlay exists (docker/sanity-tests)
     image: {repository: '${IMAGE[sanity-tests]}', tag: '${TAG}'}
-reporting:
-  views:
-    enabled: true
 EOF2
 VALUES=(-f "$CENTRAL_VALUES" -f "$WORK/ci-values.yaml")
 

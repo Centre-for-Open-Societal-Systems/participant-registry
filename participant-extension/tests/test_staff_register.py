@@ -119,7 +119,7 @@ class StandsOnItsOwnTests(unittest.TestCase):
                         f"{path.name} imports DA names",
                     )
 
-    def test_the_da_code_and_configuration_do_not_know_the_staff_register(self):
+    def test_the_shared_code_and_configuration_do_not_know_the_staff_register(self):
         # The Staff files, the three places a register is announced to the platform, and the
         # one file that spans both registers: an email and a phone number belong to one person
         # (contact_uniqueness).
@@ -155,10 +155,8 @@ class RegisterTests(unittest.TestCase):
     def test_the_staff_id_is_staff_and_ten_digits(self):
         service = (SRC / "register_domain" / "id_generator" / "g2p_id_generator_service.py").read_text()
         self.assertIn('if mnemonic == "staff":\n            return IdAffix(prefix="STAFF-", suffix="")', service)
-        self.assertIn('if mnemonic == "da":\n            return IdAffix(prefix="DA-", suffix="")', service)
         pools = (ROOT / "docker" / "local-dev" / "id-generator.yaml").read_text()
         self.assertRegex(pools, r"\n    staff:\n      id_length: 10\n")
-        self.assertRegex(pools, r"\n    da:\n      id_length: 10\n")
 
     def test_the_list_shows_the_staff_id_first(self):
         first = min(SEARCH_RESULT, key=lambda column: column["order"])
@@ -274,14 +272,6 @@ class ApprovalTests(unittest.TestCase):
         self.assertIn("'{\"user_id\": \"admin\"}'", admin)
         for stage in ("7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a41", "7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a42"):
             self.assertIn(stage, admin)
-
-    def test_a_change_to_a_development_agent_is_still_applied_without_an_approval(self):
-        da = re.findall(r"\('[^']+', '6f1c2d8e-4a7b-4c3e-9d2f-8b5a1e7c3fc0', \d, '[^']+', 'any-n', 1, NULL, NULL, '([^']+)'",
-                        (self.AWE / "20_approval_stage.sql").read_text())
-        self.assertEqual(da, ['{"==": [1, 1]}', '{"==": [1, 1]}'])
-        bindings = (META / "awe-integration" / "g2p_registry_awe_policy_configurations.sql").read_text()
-        self.assertIn("registry.change_request.da", bindings)
-        self.assertNotIn("staff", bindings.lower())
 
     def test_the_policy_file_can_run_again(self):
         self.assertEqual(self.POLICY.count("INSERT INTO"), self.POLICY.count("ON CONFLICT"))

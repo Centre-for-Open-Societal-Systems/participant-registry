@@ -127,23 +127,3 @@ if (typeof document !== 'undefined' && !document.getElementById(HOME_ADDRESS_STY
         `${field} input { width: 100% !important; }`;
     document.head.appendChild(style);
 }
-
-// Designation, location and reporting (97c_designation_location_reporting.sql)
-// stacks its three parts, each as wide as the section, and a section gives
-// every label half of its row: the boxes started in the middle of the page.
-// The labels here are as wide as a label of the contact section's phone column,
-// as the home address's are above. The edit window names the section
-// "<id>-edit". Narrow screens stack label and box, as the platform does.
-const DA_SERVICE_STYLE_ID = 'oan-da-service';
-if (typeof document !== 'undefined' && !document.getElementById(DA_SERVICE_STYLE_ID)) {
-    const label = ['da_service', 'da_service-edit']
-        .map((id) => `[data-section-id="${id}"] .owt-field-label.owt-field-label.owt-field-label`)
-        .join(', ');
-    const labelWidth = 'calc((100% - 80px) / 4)';
-    const style = document.createElement('style');
-    style.id = DA_SERVICE_STYLE_ID;
-    style.textContent =
-        `@media (min-width: 640px) { ${label} { width: ${labelWidth} !important; ` +
-        `min-width: ${labelWidth} !important; max-width: ${labelWidth} !important; } }`;
-    document.head.appendChild(style);
-}

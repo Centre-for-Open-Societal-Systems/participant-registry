@@ -10,10 +10,6 @@ def call() {
             buildDiscarder(logRotator(numToKeepStr: '30'))
             timeout(time: 60, unit: 'MINUTES')
         }
-        parameters {
-            booleanParam(name: 'LOAD_SAMPLE_DATA', defaultValue: false,
-                description: 'Load the sample records (db-seed hook) during this staging deploy. Leave off for a clean registry.')
-        }
         stages {
             stage('Checks green') {
                 // Nothing reaches staging unless every GitHub check of this commit passed (ci/deploy/require-green-checks.sh).
@@ -36,13 +32,11 @@ def call() {
                     ]) {
                         sh '''
                           set -eu
-                          sample=''
-                          if [ "${LOAD_SAMPLE_DATA:-false}" = true ]; then sample='--set registry.dbSeed.loadSampleData=true'; fi
                           rm -rf .oan-helm
                           git clone --quiet --depth 1 --filter=blob:none --sparse \\
                             https://github.com/Centre-for-Open-Societal-Systems/oan-helm.git .oan-helm
                           git -C .oan-helm sparse-checkout set scripts/ci environments/staging/values
-                          bash .oan-helm/scripts/ci/deliver_staging.sh openg2p-participant-registry participant-registry participant-registry da.yaml $sample
+                          bash .oan-helm/scripts/ci/deliver_staging.sh openg2p-participant-registry participant-registry participant-registry da.yaml
                         '''
                     }
                 }

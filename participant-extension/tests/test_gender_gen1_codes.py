@@ -1,9 +1,9 @@
 """Gender takes the Gen1 codes: MALE is Male and FEMALE is Female (openg2p-data PR #94).
 
-- the stored-data migration (meta_data/zz-oan/99_gender_gen1_codes.sql) moves exactly the codes
-  register_domain/codelists.py names, in the DA and Staff tables and pending change requests, and
+- the stored-data migration (meta_data/zz-staff/30_gender_gen1_codes.sql) moves exactly the codes
+  register_domain/codelists.py names, in the Staff tables and pending change requests, and
   only an old code, so a re-run changes nothing;
-- an old code that comes in (form save, change request, file import, DA Services push) is stored as
+- an old code that comes in (form save, change request, file import) is stored as
   the Master Data list has it, whichever codes that Master Data has;
 - the salutation rule (DA-593) holds with the new codes and with the old ones.
 
@@ -21,7 +21,6 @@ from unittest import mock
 
 sys.modules.setdefault("openg2p_registry_extensions", importlib.import_module("openg2p_registry_participant_extension"))
 from openg2p_registry_core.errors import G2PRegistryException  # noqa: E402
-from openg2p_registry_participant_extension.ingestion_pipeline.enricher_services import code_lists  # noqa: E402
 from openg2p_registry_participant_extension.ingestion_pipeline.enricher_services import g2p_staff_enricher_services as staff_enricher  # noqa: E402
 from openg2p_registry_participant_extension.ingestion_pipeline.enricher_services.master_data_api import MasterDataUnavailable  # noqa: E402
 from openg2p_registry_participant_extension.register_domain import codelists  # noqa: E402
@@ -31,12 +30,10 @@ from openg2p_registry_participant_extension.register_domain.services import salu
 from openg2p_registry_participant_extension.register_domain.services.renamed_code_validator import (  # noqa: E402
     DAAttributeValueValidator,
 )
-from openg2p_registry_participant_extension.register_domain.services.required_fields import DA_REGISTER_ID  # noqa: E402
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "openg2p_registry_participant_extension"
-DA_SQL = SRC / "meta_data" / "zz-oan" / "97e_gender_gen1_codes.sql"
 STAFF_SQL = SRC / "meta_data" / "zz-staff" / "30_gender_gen1_codes.sql"
-MIGRATIONS = {DA_SQL: ("das", DA_REGISTER_ID), STAFF_SQL: ("staffs", staff.STAFF_REGISTER_ID)}
+MIGRATIONS = {STAFF_SQL: ("staffs", staff.STAFF_REGISTER_ID)}
 
 NEW = {"Female": "Female", "Male": "Male", "OTHER": "Other", "UNKNOWN": "Unknown"}   # Master Data after PR #94
 OLD = {"FEMALE": "Female", "MALE": "Male", "OTHER": "Other", "UNKNOWN": "Unknown"}   # before it
@@ -45,7 +42,7 @@ BOTH = {**OLD, **NEW}                                                           
 
 def select(field, attribute):
     return {"widget": "select", "widget-id": field, "widget-label": field.capitalize(),
-            "widget-data-path": f"{DA_REGISTER_ID}.{field}",
+            "widget-data-path": f"{staff.STAFF_REGISTER_ID}.{field}",
             "widget-data-source": {"params": {"attribute_id": attribute}}}
 
 
@@ -71,7 +68,7 @@ def patch_values(values, calls=None):
 
 
 class MigrationTests(unittest.TestCase):
-    """Both files (DA in zz-oan, Staff in zz-staff) are checked the same way."""
+    """The Staff register's migration (zz-staff)."""
 
     def each(self):
         for path, (register, register_id) in MIGRATIONS.items():
@@ -84,7 +81,7 @@ class MigrationTests(unittest.TestCase):
         return [tuple(re.findall(r"'([^']*)'", row)) for row in block.splitlines() if row.strip()]
 
     def test_the_migration_moves_the_codes_codelists_names(self):
-        self.assertEqual(list(codelists.RENAMED), ["GENDER"])  # the one list of the DA and Staff forms PR #94 recoded
+        self.assertEqual(list(codelists.RENAMED), ["GENDER"])  # the one list of the Staff form PR #94 recoded
         for sql, _, _ in self.each():
             self.assertEqual(self.moves(sql), list(codelists.RENAMED["GENDER"].items()))
 
@@ -111,7 +108,7 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(tables, [f"g2p_register_{register}", f"g2p_register_history_{register}",
                                       f"g2p_intake_form_{register}"])
             moved += tables
-        # The extension's tables with a gender column are exactly these (dependents and qualifications have none).
+        # The extension's tables with a gender column are exactly these.
         from openg2p_registry_participant_extension.register_domain import models
         with_gender = {m.__tablename__ for m in vars(models).values()
                        if hasattr(m, "__table__") and "gender" in m.__table__.columns}
@@ -140,20 +137,6 @@ class MigrationTests(unittest.TestCase):
             self.assertTrue(body.endswith("COMMIT;"))
             self.assertIn("DROP FUNCTION pg_temp.gender_gen1(text);", sql)
             self.assertNotIn("INSERT", body.upper())
-
-    def test_the_two_files_differ_only_in_their_register(self):
-        da, staff_sql = (path.read_text() for path in MIGRATIONS)
-        da, staff_sql = (sql[sql.index("BEGIN;"):] for sql in (da, staff_sql))
-        swap = {"das'": "staffs'", DA_REGISTER_ID: staff.STAFF_REGISTER_ID, "2. DA change": "2. Staff change",
-                "moved, 'DA'": "moved, 'Staff'"}
-        for old, new in swap.items():
-            da = da.replace(old, new)
-        self.assertEqual(da, staff_sql)
-
-    def test_the_da_file_runs_after_the_salutation_rule_and_before_the_dates(self):
-        names = sorted(p.name for p in DA_SQL.parent.glob("*.sql"))
-        self.assertLess(names.index("97d_salutation_and_gender.sql"), names.index(DA_SQL.name))
-        self.assertLess(names.index(DA_SQL.name), names.index("98_ethiopian_dates.sql"))
 
 
 class CodelistsTests(unittest.TestCase):
@@ -259,12 +242,10 @@ class ApplyAndSaveWiringTests(unittest.TestCase):
     def source(self, module):
         return pathlib.Path(sys.modules[module.__name__].__file__).read_text()
 
-    def test_da_and_staff_change_requests_are_moved_when_applied(self):
-        from openg2p_registry_participant_extension.register_domain.services import g2p_register_domain_service_da as da
-        for module, register in ((da, "DA_REGISTER_ID"), (staff, "STAFF_REGISTER_ID")):
-            body = self.source(module).split("async def pre_approve", 1)[1].split("\n    async def ", 1)[0]
-            self.assertIn(f"await move_renamed_codes_when_applied(change_request, session, lambda: load_sections({register}))",
-                          body)
+    def test_staff_change_requests_are_moved_when_applied(self):
+        body = self.source(staff).split("async def pre_approve", 1)[1].split("\n    async def ", 1)[0]
+        self.assertIn("await move_renamed_codes_when_applied(change_request, session, lambda: load_sections(STAFF_REGISTER_ID))",
+                      body)
 
     def test_a_staff_save_moves_the_code_before_the_salutation_check(self):
         body = self.source(staff).split("async def validate_domain_attributes", 1)[1].split("# ----", 1)[0]
@@ -298,19 +279,14 @@ class PlatformValidatorTests(unittest.TestCase):
 
 
 class ImportTests(unittest.TestCase):
-    """A file row or a DA Services push (code_lists.resolve_code) and a Staff file row (code_of)."""
-
-    def resolve(self, value, gender):
-        with mock.patch.object(code_lists, "field_attributes", return_value=({"gender": "GENDER"}, {"gender": "Gender"})), \
-                mock.patch.object(code_lists, "attribute_values", side_effect=lambda a, timeout=None: lists(gender)[a]):
-            return code_lists.resolve_code("gender", value, session=None)
+    """A Staff file row (code_of)."""
 
     def code_of(self, value, gender):
         with mock.patch.object(staff_enricher, "list_values", side_effect=lambda a: lists(gender)[a]):
             return staff_enricher.code_of("gender", value, {"gender": ("GENDER", "Gender")})
 
     def test_an_old_code_is_stored_as_the_new_code(self):
-        for read in (self.resolve, self.code_of):
+        for read in (self.code_of,):
             for value, gender, expected in [
                 ("MALE", NEW, "Male"), ("FEMALE", NEW, "Female"), ("Male", NEW, "Male"), ("female", NEW, "Female"),
                 ("MALE", BOTH, "Male"), ("male", BOTH, "Male"),
@@ -322,15 +298,12 @@ class ImportTests(unittest.TestCase):
 
     def test_an_exact_code_wins_over_a_case_insensitive_match(self):
         twins = {"ab": "First", "AB": "Second"}
-        with mock.patch.object(code_lists, "field_attributes", return_value=({"x": "X"}, {"x": "X"})), \
-                mock.patch.object(code_lists, "attribute_values", side_effect=lambda a, timeout=None: twins):
-            self.assertEqual(code_lists.resolve_code("x", "AB", session=None), "AB")
         with mock.patch.object(staff_enricher, "list_values", side_effect=lambda a: twins):
             self.assertEqual(staff_enricher.code_of("x", "AB", {"x": ("X", "X")}), "AB")
 
     def test_a_value_not_in_the_list_still_names_the_new_choices(self):
-        with self.assertRaisesRegex(ValueError, r"Gender: 'XYZ' is not one of the choices. Choose one of: Other, Unknown, Female, Male\."):
-            self.resolve("XYZ", BOTH)
+        with self.assertRaisesRegex(ValueError, r"Gender: 'XYZ' is not in the list. Use one of: Other, Unknown, Female, Male\."):
+            self.code_of("XYZ", BOTH)
 
 
 class SalutationTests(unittest.TestCase):

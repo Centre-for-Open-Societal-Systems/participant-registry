@@ -1,5 +1,9 @@
 # Keycloak accounts for the people in the DA register
 
+> **Still da-registry's.** This page describes the Keycloak worker as da-registry built it, for the DA register,
+> which this repository no longer has. The worker (`keycloak_users.py`) is off here and is rewritten for the bank
+> staff register and the `partner` realm; this page is rewritten with it.
+
 Everyone in the DA register (development agents, supervisors, officers, the
 administrator) signs in to DA Services with a Keycloak account. The registry
 creates that account when a record is approved, so nobody is onboarded twice.

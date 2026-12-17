@@ -45,9 +45,7 @@ BEGIN
     RAISE EXCEPTION 'A search or filter label looks like a code or shorthand: %', found;
   END IF;
 
-  IF EXISTS (SELECT 1 FROM "public"."g2p_intake_form_ui_tabs" t WHERE t."tab_label" ~ '\m(DA|EC|GC)\M' OR t."tab_label" ~ '_')
-     OR EXISTS (SELECT 1 FROM "public"."registry_languages" l
-                WHERE l."is_default" AND (l."domain_translation"::jsonb ->> 'da_details') ~ '\m(DA|EC|GC)\M') THEN
+  IF EXISTS (SELECT 1 FROM "public"."g2p_intake_form_ui_tabs" t WHERE t."tab_label" ~ '\m(DA|EC|GC)\M' OR t."tab_label" ~ '_') THEN
     RAISE EXCEPTION 'A tab label looks like a code or shorthand';
   END IF;
 END $$;

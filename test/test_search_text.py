@@ -24,8 +24,8 @@ def strings(node):
 def search_text_reads():
     """{register mnemonic: field names its construct_search_text reads}.
 
-    The DA service lists its keys in construct_search_text; Qualification and Dependent read a class-level _KEYS
-    through self._joined, so the methods and class attributes it reaches through self are followed."""
+    A service lists its keys in construct_search_text, or reads class-level lists through helper methods, so the
+    methods and class attributes it reaches through self are followed."""
     reads = {}
     for path in sorted(SERVICES.glob("g2p_register_domain_service_*.py")):
         for node in ast.walk(ast.parse(path.read_text())):
@@ -60,9 +60,7 @@ def test_search_text_reads_model_columns():
     reads = search_text_reads()
     registers = set(models()[0])
     assert registers <= set(reads), registers - set(reads)
-    assert {"functional_record_id", "foundational_id", "mobile_number", "kebele_name"} <= reads["DA"]
-    assert reads["Qualification"] == {"education_level", "passout_year"}
-    assert reads["Dependent"] == {"member_name", "relationship"}
+    assert {"functional_record_id", "foundational_id", "mobile_number"} <= reads["Staff"]
     missing = {mnemonic: sorted(fields - columns(mnemonic)) for mnemonic, fields in reads.items()
                if mnemonic in registers and fields - columns(mnemonic)}
     assert not missing, missing
@@ -71,7 +69,7 @@ def test_search_text_reads_model_columns():
 def test_raw_register_inserts_write_search_text():
     """Raw SQL does not fire the ORM listeners that fill search_text, so a row inserted that way must write it.
 
-    test/sanity/sanity/data_seed.py does; any later loader must too. A Python file builds its column list apart from
+    Any loader that inserts register rows with raw SQL must. A Python file builds its column list apart from
     the INSERT, so the check is that the file names search_text. Unit-test fixtures (test/, participant-extension/tests/)
     insert bare rows on purpose and are left out.
     """
@@ -85,5 +83,4 @@ def test_raw_register_inserts_write_search_text():
         text = path.read_text(errors="ignore")
         if insert.search(text):
             writers.append((path.relative_to(ROOT).as_posix(), "search_text" in text))
-    assert ("test/sanity/sanity/data_seed.py", True) in writers
     assert all(names for _, names in writers), [name for name, names in writers if not names]

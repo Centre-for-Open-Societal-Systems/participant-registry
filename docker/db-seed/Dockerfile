@@ -1,11 +1,9 @@
-# Native registry seeding with the DA extension's configuration.
+# Native registry seeding with the extension's configuration.
 #
-# The image is the platform's db-seed with the DA extension's metadata, AWE
-# policies and templates in place of the reference extension's, plus the DA
-# variant's sample loader (load_sample_data.py), which the native entrypoint
-# runs only when LOAD_SAMPLE_DATA=true (dbSeed.loadSampleData). The loader
-# submits the pack's sample DAs through the intake API; it generates nothing.
-# All data (geography, code lists, sample people and DAs) lives in
+# The image is the platform's db-seed with the extension's metadata, AWE
+# policies and templates in place of the reference extension's. It has no
+# sample loader, so leave LOAD_SAMPLE_DATA (dbSeed.loadSampleData) off.
+# All data (geography and code lists) lives in
 # openg2p-data: the COSS fork at a pinned commit replaces the upstream copy
 # the base image carries (OPENG2P_DATA_REF is a commit SHA, never a branch).
 ARG RP_VERSION=1.2.2-rc.614
@@ -22,9 +20,6 @@ RUN rm -rf /seed/meta_data/* /seed/awe_meta_data/* /seed/templates/* /seed/seed-
 COPY participant-extension/src/openg2p_registry_participant_extension/meta_data/ /seed/meta_data/
 COPY participant-extension/src/openg2p_registry_participant_extension/awe_meta_data/ /seed/awe_meta_data/
 COPY participant-extension/src/openg2p_registry_participant_extension/templates/ /seed/templates/
-COPY docker/db-seed/load_sample_data.py /seed/load_sample_data.py
-# The da_rpt_* reporting views, applied by the chart's reporting-views hook.
-COPY docker/db-seed/reporting_views.sql /seed/reporting_views.sql
 # OAN theme: the staff-portal theme (palette and background image) is data in
 # openg2p-data (themes/oan_theme), rendered from the same pinned checkout into
 # the seed tree; it runs after the registry configuration and points it at oan_theme.

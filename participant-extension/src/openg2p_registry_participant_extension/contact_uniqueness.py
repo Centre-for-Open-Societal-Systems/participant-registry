@@ -1,10 +1,10 @@
-"""One email and one phone number per person, across every register of people (DA and Staff).
+"""One email and one phone number per person, across every register of people.
 
 An email is a person's sign-in: Keycloak keeps one account per email, so two
 active people with one email cannot both sign in, whichever register each is
 in. A phone number is how a person is reached, so it is one person's as well.
-The check runs when a record is saved (web form, file import, the DA Services
-push, a change request), as the Fayda ID check does, so the user is told on
+The check runs when a record is saved (web form, file import, a change
+request), as the Fayda ID check does, so the user is told on
 the contact section and can correct it there.
 
 A value is taken by:
@@ -17,8 +17,7 @@ A change request is asked again when it is applied (taken_by_change_request,
 from the domain services' pre_approve): a value someone else took meanwhile
 stops it with the reason, not with a database error or a second holder.
 It is not taken by a draft (an abandoned draft would hold the value for ever),
-a rejected submission or a record that is no longer active (a development
-agent who became staff keeps their email and number in the Staff register).
+a rejected submission or a record that is no longer active.
 
 The record being saved is left out by its internal_record_id, so saving a
 section again, or a change request on the record itself, is not a duplicate of
@@ -30,7 +29,7 @@ numbers by their nine national digits, so 0911234567, +251911234567 and
 911234567 are one number. Only the phone number itself is one person's: the
 Telegram and the alternate number may be a relative's.
 
-This is the one file that names the tables of both registers. It reads the
+This is the one file that names the tables of the registers of people. It reads the
 value, the ID and the status of a record, and writes nothing. A register is
 added to the rules by adding it to REGISTERS, a value by adding it to RULES.
 """
@@ -50,7 +49,6 @@ class Register:
 
 
 REGISTERS = (
-    Register("g2p_register_das", "g2p_intake_form_das"),
     Register("g2p_register_staffs", "g2p_intake_form_staffs"),
 )
 
@@ -60,9 +58,9 @@ class Rule:
     """A value that one person holds alone."""
 
     column: str  # in the register tables and in the intake tables
-    label: str  # the first words of the reason; push_status reads them back
+    label: str  # the first words of the reason
     plural: str  # in the startup warning
-    exception_type: str  # what DA Services is told (push status, exceptions list)
+    exception_type: str  # the kind of problem, named for whoever pushed the record
     key_sql: str  # how the column is compared, in SQL; {column} is the column
     key: Callable[[object], str]  # the same comparison, in Python
     advice: str  # what to do about a value that is registered

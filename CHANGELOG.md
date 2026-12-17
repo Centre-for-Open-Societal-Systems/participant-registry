@@ -6,6 +6,15 @@ Notable changes to the Participant Registry, newest first, in the format of
 
 ## [Unreleased]
 
+### Removed
+
+- The DA domain: the DA register and its child registers (education records, dependents), their forms, rules,
+  file import and DCI output; the DA Services push, push status and exceptions list; the DA reporting views and their
+  chart hooks; the sample DA loader; the DA sanity overlay; the DA import templates. da-registry's Ministry Staff
+  register stays, as the starting point for the bank staff register, with the rules every register of people shares
+  (required fields, dropdown values, one email and one phone number per person, approval only through the approval
+  task). The Keycloak worker and the sanity hooks are off in the dev deploy until the registry's own versions exist.
+
 ### Changed
 
 - Started from [da-registry](https://github.com/Centre-for-Open-Societal-Systems/da-registry) `develop` at

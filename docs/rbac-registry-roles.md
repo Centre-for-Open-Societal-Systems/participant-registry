@@ -1,5 +1,9 @@
 # DA Services roles in the DA registry
 
+> **Still da-registry's.** This page describes the roles of the DA registry and DA Services, copied as the starting
+> point. Its loading and approval sections (§7) are the pattern the Participant Registry follows; the roles are
+> rewritten for operators, Bank Admins and A2C.
+
 This page covers what a DA Services user can do in the DA registry staff API,
 and which DAs they can see.
 

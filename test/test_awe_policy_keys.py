@@ -1,8 +1,8 @@
 """Guard: the AWE policy keys join across the registry database and the AWE database.
 
 An approval is routed by policy_key across two databases seeded by different files:
-  * registry: g2p_registry_awe_policy_configurations binds the DA register (change requests) and its intake form
-    (registrations) to a policy_key (meta_data/awe-integration/g2p_registry_awe_policy_configurations.sql)
+  * registry: g2p_registry_awe_policy_configurations binds each register (change requests) and its intake form
+    (registrations) to a policy_key (meta_data/, next to each register's definition)
   * AWE: approval_policy, approval_stage and approver_rule (awe_meta_data/)
 Nothing checks the join at runtime: a binding to a key the AWE does not have leaves the change request or intake
 without an approval, and the stage and rule seeds insert only WHERE EXISTS their policy or stage, so a mistyped id
@@ -35,17 +35,15 @@ def test_registry_bindings_join_the_awe_policies():
              for f, reg in re.findall(rf"\('({UUID})','({UUID})'", r)}
     bindings = re.findall(
         rf"\('({UUID})',\s*'(REGISTER|INTAKE_FORM|SECTION)',\s*'({UUID})',\s*'([^']*)',\s*'([^']*)',\s*'([^']+)',"
-        r"\s*'([^']+)'", text(META / "awe-integration/g2p_registry_awe_policy_configurations.sql"))
+        r"\s*'([^']+)'", "".join(rows("g2p_registry_awe_policy_configurations")))
+    awe = "".join(text(path) for path in sorted(AWE.glob("*.sql")))
     policies = {pid: (key, status, artifact) for pid, key, status, artifact in re.findall(
-        rf"\('({UUID})', '([^']+)', \d+, '[^']*', NULL::text, '([a-z]+)', '([^']+)'",
-        text(AWE / "10_approval_policy.sql"))}
-    stages = {sid: (pid, int(order)) for sid, pid, order in re.findall(
-        rf"\('({UUID})', '({UUID})', (\d+), '", text(AWE / "20_approval_stage.sql"))}
-    rules = re.findall(rf"\('({UUID})', '({UUID})', 'user', '", text(AWE / "30_approver_rule.sql"))
-    # DA, its two child registers and Staff; the DA form and the Staff form. The bindings read here are the DA
-    # register's (awe-integration); Staff's are in zz-staff and name the same two policies for now.
-    assert len(registers) == 4 and len(forms) == 2 and len(bindings) == 2
-    assert len(policies) == 2 and len(stages) == 4 and len(rules) == 8
+        rf"\('({UUID})', '([^']+)', \d+, '[^']*', NULL::text, '([a-z]+)', '([^']+)'", awe)}
+    stages = {sid: (pid, int(order)) for sid, pid, order in re.findall(rf"\('({UUID})', '({UUID})', (\d+), '", awe)}
+    rules = re.findall(rf"\('({UUID})', '({UUID})', 'user', '", awe)
+    # The Staff register and its form: change requests and registrations.
+    assert len(registers) == 1 and len(forms) == 1 and len(bindings) == 2
+    assert len(policies) == 2 and len(stages) == 4 and len(rules) >= 4
 
     by_key = {key: (status, artifact) for key, status, artifact in policies.values()}
     problems = []
