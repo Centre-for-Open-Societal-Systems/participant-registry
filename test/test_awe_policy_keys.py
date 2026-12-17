@@ -41,9 +41,9 @@ def test_registry_bindings_join_the_awe_policies():
         rf"\('({UUID})', '([^']+)', \d+, '[^']*', NULL::text, '([a-z]+)', '([^']+)'", awe)}
     stages = {sid: (pid, int(order)) for sid, pid, order in re.findall(rf"\('({UUID})', '({UUID})', (\d+), '", awe)}
     rules = re.findall(rf"\('({UUID})', '({UUID})', 'user', '", awe)
-    # The Staff register and its form: change requests and registrations.
-    assert len(registers) == 1 and len(forms) == 1 and len(bindings) == 2
-    assert len(policies) == 2 and len(stages) == 4 and len(rules) >= 4
+    # The Organisation and Staff registers and their forms: change requests and registrations.
+    assert len(registers) == 2 and len(forms) == 2 and len(bindings) == 4
+    assert len(policies) == 4 and len(stages) == 8 and len(rules) >= 8
 
     by_key = {key: (status, artifact) for key, status, artifact in policies.values()}
     problems = []

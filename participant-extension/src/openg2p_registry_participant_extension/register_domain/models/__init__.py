@@ -1,1 +1,2 @@
+from .organisation import G2PIntakeFormOrganisation, G2PRegisterHistoryOrganisation, G2PRegisterOrganisation
 from .staff import G2PIntakeFormStaff, G2PRegisterHistoryStaff, G2PRegisterStaff

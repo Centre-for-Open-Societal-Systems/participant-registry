@@ -11,6 +11,9 @@ class G2PIdGeneratorService(BaseService, G2PIdGeneratorInterface):
     def generate_prefix_suffix(self, g2p_register: G2PRegister, register_mnemonic: str) -> IdAffix:
         mnemonic = (register_mnemonic or "").lower()
 
+        if mnemonic == "organisation":
+            return IdAffix(prefix="ORG-", suffix="")
+
         if mnemonic == "staff":
             return IdAffix(prefix="STAFF-", suffix="")
 

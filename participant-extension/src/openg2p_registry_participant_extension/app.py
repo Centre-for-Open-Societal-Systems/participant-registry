@@ -11,8 +11,16 @@ from openg2p_fastapi_common.context import dbengine
 from openg2p_registry_core.app import Initializer as CoreInitializer
 
 from .register_domain.factory import G2PRegisterDomainFactory
-from .register_domain.models import G2PIntakeFormStaff, G2PRegisterHistoryStaff, G2PRegisterStaff
+from .register_domain.models import (
+    G2PIntakeFormOrganisation,
+    G2PIntakeFormStaff,
+    G2PRegisterHistoryOrganisation,
+    G2PRegisterHistoryStaff,
+    G2PRegisterOrganisation,
+    G2PRegisterStaff,
+)
 from .register_domain.services import (
+    G2PRegisterDomainServiceOrganisation,
     G2PRegisterDomainServiceStaff,
     install_da_attribute_value_validator,
     install_da_awe_proxy_service,
@@ -22,7 +30,7 @@ from .register_domain.services import (
 )
 
 from .schema_migration import add_missing_mapped_columns
-from .startup_migration import LOCK_TIMEOUT, migrate, retry_on_lock_timeout, unique_fayda_on
+from .startup_migration import LOCK_TIMEOUT, migrate, retry_on_lock_timeout, unique_active_on, unique_fayda_on
 
 _logger = logging.getLogger(_config.logging_default_logger_name)
 
@@ -62,6 +70,7 @@ class Initializer(BaseInitializer):
         install_da_awe_proxy_service()
 
         G2PRegisterDomainFactory()
+        G2PRegisterDomainServiceOrganisation()
         G2PRegisterDomainServiceStaff()
 
     async def fastapi_app_startup(self, app):
@@ -78,6 +87,9 @@ class Initializer(BaseInitializer):
     async def _migrate_extension_tables(self):
         _logger.info("Migrating extension tables")
 
+        await G2PRegisterOrganisation.create_migrate()
+        await G2PRegisterHistoryOrganisation.create_migrate()
+        await G2PIntakeFormOrganisation.create_migrate()
         await G2PRegisterStaff.create_migrate()
         await G2PRegisterHistoryStaff.create_migrate()
         await G2PIntakeFormStaff.create_migrate()
@@ -86,6 +98,9 @@ class Initializer(BaseInitializer):
         # The catalog is read first; an ALTER runs only for a missing column,
         # with a lock timeout and retries (see startup_migration.py).
         models = [
+            G2PRegisterOrganisation,
+            G2PRegisterHistoryOrganisation,
+            G2PIntakeFormOrganisation,
             G2PRegisterStaff,
             G2PRegisterHistoryStaff,
             G2PIntakeFormStaff,
@@ -97,6 +112,7 @@ class Initializer(BaseInitializer):
         # Columns, defaults, indexes and triggers added after the first release,
         # then the data backfills: only what is missing, never waiting on a
         # table lock without limit. See startup_migration.py.
-        # One active record per Fayda ID in the Staff register.
+        # One active record per Fayda ID in the Staff register, and one per TIN in the Organisation register.
         unique_fayda_on(G2PRegisterStaff.__tablename__)
+        unique_active_on(G2PRegisterOrganisation.__tablename__, "tin")
         await migrate(dbengine.get())

@@ -6,6 +6,14 @@ Notable changes to the Participant Registry, newest first, in the format of
 
 ## [Unreleased]
 
+### Added
+
+- The Organisation register (mnemonic `Organisation`, IDs `ORG-` and 10 digits from the pool `organisation`): the
+  form (legal identity, registered address, contacts, KYC document, and a record header with the status and the
+  read-only Partner ID), A2C's field rules for a bank, one active organisation per TIN (checked on save, and a unique
+  index on active records), and its own AWE policies `registry.intake_form.org` and `registry.change_request.org`.
+  Not yet: file import, DCI output for A2C, and giving the Partner ID on approval.
+
 ### Removed
 
 - The DA domain: the DA register and its child registers (education records, dependents), their forms, rules,

@@ -50,6 +50,16 @@ def unique_fayda_on(table: str) -> None:
     FAYDA_UNIQUE.setdefault(table, f"ux_{table}_foundational_id_active")
 
 
+# Other values one active record holds alone, (table, column) -> index, such as an
+# organisation's TIN. The app adds them as it starts (unique_active_on).
+ACTIVE_UNIQUE: dict[tuple[str, str], str] = {}
+
+
+def unique_active_on(table: str, column: str) -> None:
+    """Keep one active record per value of `column` on a register table."""
+    ACTIVE_UNIQUE.setdefault((table, column), f"ux_{table}_{column}_active")
+
+
 
 def is_lock_timeout(error: BaseException) -> bool:
     """Whether a database error is a lock that could not be had in time
@@ -85,6 +95,7 @@ async def read_catalog(conn) -> dict:
     """Columns (with defaults) and indexes of the tables these steps touch.
     Catalog reads only: no lock on the tables themselves."""
     tables = [OUTGOING_TOPICS] + [table for table in FAYDA_UNIQUE if table != OUTGOING_TOPICS]
+    tables += [table for table, _column in ACTIVE_UNIQUE if table not in tables]
     tables += [r.register_table for r in contact_uniqueness.REGISTERS if r.register_table not in tables]
     columns: dict[str, dict] = {}
     rows = await conn.execute(
@@ -146,6 +157,32 @@ async def _plan(conn) -> list[str]:
             plan.append(
                 f'CREATE UNIQUE INDEX IF NOT EXISTS "{index}" ON "public"."{table}" '
                 '("foundational_id") WHERE record_status = \'ACTIVE\' AND foundational_id IS NOT NULL'
+            )
+    # The same last line of defence for the other values one active record holds
+    # alone (ACTIVE_UNIQUE), such as an organisation's TIN.
+    for (table, column), index in ACTIVE_UNIQUE.items():
+        if column not in catalog["columns"].get(table, {}) or index in catalog["indexes"]:
+            continue
+        shared = (
+            await conn.execute(
+                text(
+                    f'SELECT COUNT(*) FROM (SELECT 1 FROM "public"."{table}" '
+                    f"WHERE record_status = 'ACTIVE' AND \"{column}\" IS NOT NULL "
+                    f'GROUP BY "{column}" HAVING COUNT(*) > 1) shared'
+                )
+            )
+        ).scalar_one()
+        if shared:
+            _logger.warning(
+                "Not adding the unique index %s: %s values of %s are shared by active records. Resolve them and restart.",
+                index,
+                shared,
+                column,
+            )
+        else:
+            plan.append(
+                f'CREATE UNIQUE INDEX IF NOT EXISTS "{index}" ON "public"."{table}" '
+                f"(\"{column}\") WHERE record_status = 'ACTIVE' AND \"{column}\" IS NOT NULL"
             )
     # The same last line of defence for "one email and one phone number per
     # person", on each register of people (contact_uniqueness). An index

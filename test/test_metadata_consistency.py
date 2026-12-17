@@ -110,8 +110,11 @@ def test_core_columns_follow_the_platform_pin():
 
 def test_model_source_yields_every_register():
     registers, tables = models()
-    assert set(registers) == set(register_ids().values()) == {"Staff"}
-    assert set(tables) == {"g2p_register_staffs"}
+    assert set(registers) == set(register_ids().values()) == {"Organisation", "Staff"}
+    assert set(tables) == {"g2p_register_organisations", "g2p_register_staffs"}
+    assert {"internal_record_id", "tin", "legal_name", "geo_lowest_level_value_id", "region_code", "partner_id"} \
+        <= columns("Organisation")
+    assert {"org_record", "org_identity", "org_address", "org_contact", "org_documents"} <= set(sections())
     assert {"internal_record_id", "foundational_id", "geo_lowest_level_value_id", "position", "woreda_code"} \
         <= columns("Staff")
     assert {"staff_identity", "staff_contact", "staff_service"} <= set(sections())
@@ -119,13 +122,17 @@ def test_model_source_yields_every_register():
 
 def test_widgets_bind_to_columns():
     """A widget's data path is <register id>.<column>; a dialog table's is <register id>.records, and its columns'
-    paths are bare column names of that register (one table per file)."""
+    paths are bare column names of that register (one table per file). A file widget's is
+    <register id>.documents.<name>: the platform keeps the file as a document of the record, not in a column."""
     path = r"""widget-data-path['"]?\s*[,:]\s*['"]([^'"]+)['"]"""
     ids, bound, problems = register_ids(), set(), []
     for name, text in seed_sql().items():
         table = None
         for value in re.findall(path, text):
             register, _, field = value.rpartition(".")
+            if register.endswith(".documents") and register.removesuffix(".documents") in ids:
+                bound.add((ids[register.removesuffix(".documents")], "documents." + field))
+                continue
             if register:
                 assert register in ids, (name, value)
                 if field == "records":
@@ -139,7 +146,8 @@ def test_widgets_bind_to_columns():
             bound.add((mnemonic, field))
             if field not in columns(mnemonic):
                 problems.append((name, mnemonic, field))
-    assert {("Staff", "position"), ("Staff", "mobile_number")} <= bound
+    assert {("Staff", "position"), ("Staff", "mobile_number"), ("Organisation", "tin"),
+            ("Organisation", "documents.kyc_document")} <= bound
     assert not problems, problems
 
 

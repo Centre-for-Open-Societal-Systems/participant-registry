@@ -153,13 +153,15 @@ registry:
     loadTemplates: true
     enabled: false
   iamRegister:
-    applicationDescription: DA Registry
+    applicationDescription: Participant Registry
     enabled: false
   idgenerator:
     idGenerator:
       appConfig:
         idTypes:
-          da:
+          organisation:
+            idLength: 10
+          staff:
             idLength: 10
       hostname: '{{ tpl .Values.global.idGeneratorHostname $ }}'
       istio:
