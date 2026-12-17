@@ -8,8 +8,8 @@ accounts in Keycloak's `partner` realm, used by A2C and the partner APIs.
 This repository started as a copy of
 [da-registry](https://github.com/Centre-for-Open-Societal-Systems/da-registry)
 (`develop` at `d17b942`) and follows the same build model. **Work in
-progress:** the DA register is gone; the Organisation register and the bank
-staff register are still to come (see "Where it stands").
+progress:** the DA register is gone and the Organisation register is in; the
+bank staff register is still to come (see "Where it stands").
 
 How the registry reaches each environment: [deployment](docs/deployment.md). How a version is numbered and
 promoted: [release](docs/release.md). What changed: [CHANGELOG.md](CHANGELOG.md).
@@ -20,7 +20,7 @@ promoted: [release](docs/release.md). What changed: [CHANGELOG.md](CHANGELOG.md)
 |---|---|
 | Copy of da-registry `develop@d17b942`, renamed | Done |
 | DA register, its child registers (education, dependents), DA Services, DCI output, reporting views and sample loader removed | Done |
-| Organisation register (`ORG-` IDs) | To do |
+| Organisation register (`ORG-` IDs): form, rules, unique TIN, its own approval policies | Done; file import and DCI output (A2C's sync) to do |
 | Ministry Staff register reshaped into the bank staff register (`PSTAFF`, `PS-` IDs) | To do |
 | Keycloak worker: `partner` realm, staff ID and `partner_id` | To do; `keycloak_users.py` still reads the DA tables and is off unless switched on |
 | Partner Management and Consent Manager entries when a bank is approved | To do |
@@ -76,9 +76,36 @@ phone numbers, of its active records; an index is left out, with a warning at st
 share a value. Those records are left as they are, and they can still be saved: only a new or changed email or number
 is checked, so a record keeps the value it already has.
 
+## The Organisation register
+
+The organisations that work with OAN, starting with banks. Operators register
+one after its on-ground check and its MOU with ATI; two registry approvers then
+approve it (`registry.intake_form.org`), and a change to it
+(`registry.change_request.org`), in AWE.
+
+| What | Where |
+|---|---|
+| Register, form, record page, labels | `meta_data/zz-org/10_org_register.sql` |
+| Approval policies | `awe_meta_data/60_organisation_approval.sql` (ids of its own: AWE is shared) |
+| Tables and fields | `register_domain/models/organisation.py`, `register_domain/schemas/organisation.py` (`g2p_register_organisations`, `g2p_register_history_organisations`, `g2p_intake_form_organisations`) |
+| Rules of the form | `register_domain/services/g2p_register_domain_service_organisation.py` |
+
+The fields are A2C's for a bank today, with A2C's rules, so A2C can take a bank
+from here: legal name, brand name, entity type (commercial bank, microfinance
+institution, SACCO, other), TIN (A2C's `bank_code`: 9 or 10 digits), website,
+logo, street address with the Master Data region down to the kebele and the
+postal code (4 to 6 digits), work email and phone, the grievance officer and the
+operations contact (name and phone each), and the KYC document. One active
+organisation per TIN: a save is refused when an active organisation or a
+waiting submission holds it, and a unique index on active records is the last
+guard. The record header makes an organisation Inactive (with a reason) or
+Active again. The ID is `ORG-` and 10 digits, from the ID generator pool
+`organisation`. The Partner ID is shown read-only on the record page; the
+registry gives it on approval (to do), and a save never sets it.
+
 ## The Staff register
 
-The one register so far: da-registry's register of the staff of the Ministry of
+The other register: da-registry's register of the staff of the Ministry of
 Agriculture and the bureaus, kept as the starting point for the bank staff
 register.
 

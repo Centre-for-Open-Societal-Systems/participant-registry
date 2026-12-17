@@ -1,4 +1,4 @@
-# Local OpenG2P ID Generator configuration for the DA Registry.
+# Local OpenG2P ID Generator configuration for the Participant Registry.
 # id_type keys must match register mnemonics lowercased.
 
 id_generator:
@@ -18,7 +18,7 @@ id_generator:
   sub_batch_size: 10000
 
   id_types:
-    da:
+    organisation:
       id_length: 10
     staff:
       id_length: 10

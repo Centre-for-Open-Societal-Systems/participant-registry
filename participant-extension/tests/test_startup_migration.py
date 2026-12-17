@@ -3,6 +3,7 @@ never wait on one without limit."""
 
 import asyncio
 import unittest
+from unittest import mock
 
 from sqlalchemy.exc import DBAPIError
 
@@ -33,6 +34,63 @@ class PendingDdlTests(unittest.TestCase):
             self.assertNotIn("DROP TRIGGER", statement)
             self.assertNotIn("DROP TABLE", statement)
             self.assertNotIn("DROP INDEX", statement)
+
+
+class _CountConn:
+    """Answers how many values active records share."""
+
+    def __init__(self, shared=0):
+        self.shared, self.asked = shared, []
+
+    async def execute(self, statement, *_):
+        self.asked.append(str(statement))
+        result = mock.Mock()
+        result.scalar_one.return_value = self.shared
+        result.scalars.return_value.all.return_value = []
+        return result
+
+
+class UniqueActiveTests(unittest.TestCase):
+    """One active record per value (unique_active_on), such as an organisation's TIN."""
+
+    TABLE, INDEX = "g2p_register_organisations", "ux_g2p_register_organisations_tin_active"
+
+    def setUp(self):
+        saved = dict(sm.ACTIVE_UNIQUE)
+        self.addCleanup(lambda: (sm.ACTIVE_UNIQUE.clear(), sm.ACTIVE_UNIQUE.update(saved)))
+        sm.unique_active_on(self.TABLE, "tin")
+
+    def plan(self, columns=("tin",), indexes=(), shared=0):
+        catalog = {"columns": {self.TABLE: dict.fromkeys(columns)}, "indexes": set(indexes)}
+        with mock.patch.object(sm, "read_catalog", mock.AsyncMock(return_value=catalog)), mock.patch.object(
+            sm, "pending_ddl", return_value=[]
+        ), mock.patch.object(sm.contact_uniqueness, "REGISTERS", ()):
+            return asyncio.run(sm._plan(_CountConn(shared)))
+
+    def test_the_index_is_on_active_records(self):
+        sm.unique_active_on(self.TABLE, "tin")  # twice changes nothing
+        self.assertEqual(sm.ACTIVE_UNIQUE, {(self.TABLE, "tin"): self.INDEX})
+        self.assertEqual(self.plan(), [
+            f'CREATE UNIQUE INDEX IF NOT EXISTS "{self.INDEX}" ON "public"."{self.TABLE}" '
+            "(\"tin\") WHERE record_status = 'ACTIVE' AND \"tin\" IS NOT NULL"])
+
+    def test_an_index_that_exists_or_a_missing_column_is_left_alone(self):
+        self.assertEqual(self.plan(indexes=[self.INDEX]), [])
+        self.assertEqual(self.plan(columns=()), [])
+
+    def test_shared_values_leave_the_index_out_and_do_not_stop_startup(self):
+        with self.assertLogs(sm._logger, "WARNING") as logs:
+            self.assertEqual(self.plan(shared=2), [])
+        self.assertIn(f"Not adding the unique index {self.INDEX}: 2 values of tin", logs.output[0])
+
+    def test_the_app_names_the_organisation_tin(self):
+        import inspect
+
+        from openg2p_registry_participant_extension import app
+
+        source = inspect.getsource(app.Initializer._migrate_extension_tables)
+        self.assertLess(source.index('unique_active_on(G2PRegisterOrganisation.__tablename__, "tin")'),
+                        source.index("await migrate(dbengine.get())"))
 
 
 class _LockTimeout(Exception):
