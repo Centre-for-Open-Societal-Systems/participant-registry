@@ -1,4 +1,3 @@
-from datetime import date
 from typing import Optional
 
 from openg2p_registry_core.schemas import (
@@ -15,21 +14,13 @@ from openg2p_registry_core.schemas import (
 class G2PSchemaStaff:
     """The Staff register's own fields (see models/staff.py)."""
 
-    birth_month_ec: Optional[int] = None
-    birth_year_ec: Optional[int] = None
-
     mobile_number: Optional[str] = None
-    telegram_number: Optional[str] = None
-    alternate_number: Optional[str] = None
     email: Optional[str] = None
-    # Home address, one line. The platform's own column; its register and intake
-    # schemas do not carry it, so it is declared here.
-    address_line_1: Optional[str] = None
+    language: Optional[str] = None
 
-    department: Optional[str] = None  # a STAFF_DEPARTMENT code from Master Data
-    position: Optional[str] = None  # a STAFF_POSITION code from Master Data
-    joined_date: Optional[date] = None
-    reports_to: Optional[str] = None  # Staff ID of the person this one reports to
+    organisation_id: Optional[str] = None  # the ORG- ID of the person's organisation
+    role: Optional[str] = None  # BANK_ADMIN, BANK_AGENT or BANK_HELPDESK
+    branch: Optional[str] = None
     source: Optional[str] = None
 
     region_name: Optional[str] = None

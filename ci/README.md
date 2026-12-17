@@ -48,7 +48,7 @@ deployment, so the test names what broke:
 | Test | Guards |
 | --- | --- |
 | `test_rp_pin_lockstep.py` | The platform version in `deploy/oan-chart.json` equals every Dockerfile's `RP_VERSION`, `RP_VERSION` in `pipelines/dev.groovy`, and the chart's `appVersion` and `openg2p-registry` dependency. |
-| `test_metadata_consistency.py` | Every field the widgets, register schemas and import templates use is a column, and every dropdown list is in the pinned openg2p-data. |
+| `test_metadata_consistency.py` | Every field the widgets and register schemas use is a column, and every dropdown list is in the pinned openg2p-data. |
 | `test_seed_on_conflict.py` | Every INSERT in `meta_data/` and `awe_meta_data/` has ON CONFLICT, so the db-seed can replay. |
 | `test_search_text.py` | `search_text` is built only from real columns, and raw register INSERTs write it. |
 | `test_awe_policy_keys.py` | Registry approval bindings, AWE policies, stages and approver rules join on `policy_key`. |

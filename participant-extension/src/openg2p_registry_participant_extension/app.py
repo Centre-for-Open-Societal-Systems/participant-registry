@@ -30,7 +30,7 @@ from .register_domain.services import (
 )
 
 from .schema_migration import add_missing_mapped_columns
-from .startup_migration import LOCK_TIMEOUT, migrate, retry_on_lock_timeout, unique_active_on, unique_fayda_on
+from .startup_migration import LOCK_TIMEOUT, migrate, retry_on_lock_timeout, unique_active_on
 
 _logger = logging.getLogger(_config.logging_default_logger_name)
 
@@ -112,7 +112,6 @@ class Initializer(BaseInitializer):
         # Columns, defaults, indexes and triggers added after the first release,
         # then the data backfills: only what is missing, never waiting on a
         # table lock without limit. See startup_migration.py.
-        # One active record per Fayda ID in the Staff register, and one per TIN in the Organisation register.
-        unique_fayda_on(G2PRegisterStaff.__tablename__)
+        # One active organisation per TIN.
         unique_active_on(G2PRegisterOrganisation.__tablename__, "tin")
         await migrate(dbengine.get())

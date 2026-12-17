@@ -73,7 +73,7 @@ BEGIN
   FROM "public"."g2p_register_change_requests" AS r
   WHERE r."change_request_id" = p."change_request_id"
     AND r."approval_status" = 'PENDING'
-    AND r."section_register_id" = '7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a10'
+    AND r."section_register_id" = '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10'
     AND json_typeof(p."change_payload") = 'array'
     AND EXISTS (SELECT 1 FROM jsonb_array_elements(p."change_payload"::jsonb) AS x(e)
                 WHERE jsonb_typeof(x.e) = 'object' AND jsonb_typeof(x.e -> 'gender') = 'string'

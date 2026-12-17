@@ -60,7 +60,8 @@ def test_search_text_reads_model_columns():
     reads = search_text_reads()
     registers = set(models()[0])
     assert registers <= set(reads), registers - set(reads)
-    assert {"functional_record_id", "foundational_id", "mobile_number"} <= reads["Staff"]
+    assert {"functional_record_id", "email", "mobile_number", "organisation_id", "woreda_name"} <= reads["Staff"]
+    assert {"functional_record_id", "legal_name", "tin"} <= reads["Organisation"]
     missing = {mnemonic: sorted(fields - columns(mnemonic)) for mnemonic, fields in reads.items()
                if mnemonic in registers and fields - columns(mnemonic)}
     assert not missing, missing

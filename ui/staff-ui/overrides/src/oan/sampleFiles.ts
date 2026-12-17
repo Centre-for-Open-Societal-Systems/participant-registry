@@ -6,10 +6,8 @@
 // The key is the import configuration's data model id.
 export type SampleFile = { href: string; fileName: string };
 
-const SAMPLE_FILES: Record<string, string> = {
-    // Staff Import
-    '7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a21': 'Staff_Import_Template.xlsx',
-};
+// None while no register has a file import (import-templates/ is empty).
+const SAMPLE_FILES: Record<string, string> = {};
 
 /** The sample file of an import configuration's data model, or null when it has none. */
 export function sampleFileFor(dataModelId: unknown): SampleFile | null {

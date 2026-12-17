@@ -1,26 +1,29 @@
--- Staff register: approval of a change to a staff member (AWE).
+-- Staff register: approval of adding a staff member and of a change to one (AWE).
 --
--- A change to a development agent is applied without an approval in the
--- registry, because DA Services approves it first (20_approval_stage.sql:
--- both stages of registry.change_request.da are skipped). No other system
--- approves a change to a staff member, so the Staff register has a policy of
--- its own, registry.change_request.staff, with two stages that are not
--- skipped: First approval, then Second approval, each completed by any one of
--- its approvers (mode 'any-n', one decision).
+-- Two stages each: First approval, then Second approval, each completed by any
+-- one of its approvers (mode 'any-n', one decision). The Staff register names
+-- both policies in meta_data/zz-staff/10_staff_register.sql.
 --
--- Two different people approve a change: Stage 1 = alex.carter, Stage 2 =
--- nina.patel, plus admin on both, as for a registration (30_approver_rule.sql).
--- These are the platform's example users; an environment's approvers are
--- configured in the AWE admin portal, and what is configured there is kept: the
--- named rules below are added only to a stage that has no approver yet.
+-- Decided, not here yet: a staff member a Bank Admin adds from A2C needs no
+-- registry approval (the Bank Admin is the approver; skip_if for A2C's service
+-- account), and a bank's first Bank Admin is approved with the organisation.
 --
--- Registering a staff member (web form or file import) still uses
--- registry.intake_form.da: the same two stages as a development agent.
--- The Staff register names this policy in meta_data/zz-staff/10_staff_register.sql.
--- Ids: policy ...4a40, stages ...4a41 / ...4a42, approver rules ...4a43 to ...4a46.
+-- Two different people approve: Stage 1 = alex.carter, Stage 2 = nina.patel,
+-- plus admin on both. These are the platform's example users; an environment's
+-- approvers are configured in the AWE admin portal, and what is configured there
+-- is kept: the named rules below are added only to a stage that has no approver
+-- yet.
+--
+-- The ids and keys are the Participant Registry's own (9c4f5a1b-..., and
+-- "pstaff", since da-registry's Staff register already has
+-- registry.change_request.staff), so this seed never touches another registry's
+-- policies in the shared AWE.
+-- Ids: policies ...6c40 (adding) and ...6c50 (change); stages ...6c41 / ...6c42
+-- and ...6c51 / ...6c52; approver rules ...6c43 to ...6c46 and ...6c53 to ...6c56.
 WITH v("id","policy_key","version","name","description","status","artifact_type",
        "created_by","forbid_self_approval","forbid_repeat_approvers") AS (VALUES
-    ('7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a40', 'registry.change_request.staff', 1, 'Approval of staff changes', NULL::text, 'active', 'registry.change_request', 'seed', FALSE, FALSE)
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c40', 'registry.intake_form.pstaff', 1, 'Approval of new staff', NULL::text, 'active', 'registry.intake_form', 'seed', FALSE, FALSE),
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c50', 'registry.change_request.pstaff', 1, 'Approval of staff changes', NULL::text, 'active', 'registry.change_request', 'seed', FALSE, FALSE)
 ),
 inserted AS (
     INSERT INTO "public"."approval_policy" (
@@ -56,8 +59,10 @@ SELECT v."id", v."policy_id", v."stage_order"::int, v."name", v."mode",
        v."skip_if"::json, v."on_empty", v."on_breach",
        v."escalation_rules_json"::json, v."created_at"::timestamptz, v."updated_at"::timestamptz
 FROM (VALUES
-    ('7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a41', '7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a40', 1, 'First approval', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW()),
-    ('7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a42', '7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a40', 2, 'Second approval', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW())
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c41', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c40', 1, 'First approval', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW()),
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c42', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c40', 2, 'Second approval', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW()),
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c51', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c50', 1, 'First approval', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW()),
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c52', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c50', 2, 'Second approval', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW())
 ) AS v("id","policy_id","stage_order","name","mode","mode_value","sla_hours",
         "parallel_group","skip_if","on_empty","on_breach","escalation_rules_json",
         "created_at","updated_at")
@@ -75,8 +80,10 @@ INSERT INTO "public"."approver_rule" (
 SELECT v."id", v."stage_id", v."rule_type", v."rule_value"::json, v."kind",
        v."required"::boolean, v."created_at"::timestamptz, v."updated_at"::timestamptz
 FROM (VALUES
-    ('7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a43', '7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a41', 'user', '{"user_id": "alex.carter"}', 'approver', 'FALSE', NOW(), NOW()),
-    ('7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a45', '7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a42', 'user', '{"user_id": "nina.patel"}', 'approver', 'FALSE', NOW(), NOW())
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c43', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c41', 'user', '{"user_id": "alex.carter"}', 'approver', 'FALSE', NOW(), NOW()),
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c45', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c42', 'user', '{"user_id": "nina.patel"}', 'approver', 'FALSE', NOW(), NOW()),
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c53', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c51', 'user', '{"user_id": "alex.carter"}', 'approver', 'FALSE', NOW(), NOW()),
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c55', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c52', 'user', '{"user_id": "nina.patel"}', 'approver', 'FALSE', NOW(), NOW())
 ) AS v("id","stage_id","rule_type","rule_value","kind","required","created_at","updated_at")
 WHERE EXISTS (SELECT 1 FROM "public"."approval_stage" s WHERE s.id = v."stage_id")
   -- only a stage that has no approver yet: an environment's own approvers are not added to or replaced
@@ -89,8 +96,10 @@ INSERT INTO "public"."approver_rule" (
 )
 SELECT v."id", v."stage_id", 'user', '{"user_id": "admin"}'::json, 'approver', FALSE, NOW(), NOW()
 FROM (VALUES
-    ('7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a44', '7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a41'),
-    ('7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a46', '7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a42')
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c44', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c41'),
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c46', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c42'),
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c54', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c51'),
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c56', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c52')
 ) AS v("id","stage_id")
 WHERE EXISTS (SELECT 1 FROM "public"."approval_stage" s WHERE s.id = v."stage_id")
 ON CONFLICT ("id") DO NOTHING;

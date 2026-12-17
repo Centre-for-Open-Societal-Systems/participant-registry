@@ -15,7 +15,9 @@ metadata (95_work_location.sql), under a key of OAN's own:
 
 A level is the Master Data level mnemonic the location ends at; "none" means
 the position has no Work location. A position not named takes "default", and
-so does a record whose position is not known yet.
+so does a record whose position is not known yet. A position listed under
+"optional" may leave the location out; when it gives one, the location still
+goes down to the position's level.
 
 One rule, read everywhere:
 
@@ -74,18 +76,22 @@ def depth_for(rule: dict, record: dict) -> str:
     return str(level or rule.get("default") or "kebele").strip().lower()
 
 
+def optional_positions(rule: dict) -> list[str]:
+    optional = rule.get("optional") if isinstance(rule.get("optional"), list) else []
+    return sorted(str(p) for p in optional)
+
+
 def synthesized_actions(rule: dict) -> list[dict]:
     """The key as show / hide / require actions: hidden for the positions
     without a Work location, required for every other one (a record whose
-    position is not known yet included)."""
+    position is not known yet included) except the optional ones."""
     field = str(rule.get("field"))
     none = no_location_positions(rule)
+    not_required = sorted(set(none) | set(optional_positions(rule)))
+    require = {"action": "require", "condition": {"field": field, "operator": "notIn", "value": not_required}}
     if not none:
-        return [{"action": "require", "condition": {"field": field, "operator": "notIn", "value": []}}]
-    return [
-        {"action": "hide", "condition": {"field": field, "operator": "in", "value": none}},
-        {"action": "require", "condition": {"field": field, "operator": "notIn", "value": none}},
-    ]
+        return [require]
+    return [{"action": "hide", "condition": {"field": field, "operator": "in", "value": none}}, require]
 
 
 def _walk(node: Any):

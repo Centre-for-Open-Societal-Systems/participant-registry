@@ -21,7 +21,7 @@ promoted: [release](docs/release.md). What changed: [CHANGELOG.md](CHANGELOG.md)
 | Copy of da-registry `develop@d17b942`, renamed | Done |
 | DA register, its child registers (education, dependents), DA Services, DCI output, reporting views and sample loader removed | Done |
 | Organisation register (`ORG-` IDs): form, rules, unique TIN, its own approval policies | Done; file import and DCI output (A2C's sync) to do |
-| Ministry Staff register reshaped into the bank staff register (`PSTAFF`, `PS-` IDs) | To do |
+| Staff register reshaped for bank staff (`PS-` IDs): organisation, role, woreda by role, its own approval policies | Done; no registry stage for A2C's submissions, the first Bank Admin approved with the bank, and a file import to do |
 | Keycloak worker: `partner` realm, staff ID and `partner_id` | To do; `keycloak_users.py` still reads the DA tables and is off unless switched on |
 | Partner Management and Consent Manager entries when a bank is approved | To do |
 | Staff API for A2C | To do |
@@ -31,13 +31,12 @@ promoted: [release](docs/release.md). What changed: [CHANGELOG.md](CHANGELOG.md)
 
 | Path | What it is |
 |---|---|
-| `participant-extension/` | Python extension: models, domain rules, ID prefix, file-import enricher, seed metadata, Jinja templates |
+| `participant-extension/` | Python extension: models, domain rules, ID prefixes, seed metadata, Jinja templates |
 | `docker/*/Dockerfile` | Thin native registry-platform images for the APIs, worker/beat, UI and seed job |
 | `ui/staff-ui/` | Pinned upstream Staff UI materialization with an override layer |
 | `docker/db-seed/` | db-seed image: the extension's configuration only (metadata, AWE seed, templates) |
 | `docker/local-dev/data-loaders/` | Local-only loader for the code lists (not a deployable image; they move to openg2p-data, see `docs/refactor/moves-to-openg2p-data/`) |
 | `docker/local-dev/` | Config for the local stack (Keycloak, IAM, AWE, ID generator, Postgres, geo seed) |
-| `import-templates/` | Blank CSV and Excel templates for bulk import |
 | `docker-compose.yml` | Self-contained local stack |
 | `Jenkinsfile`, `ci/pipelines/` | CI/CD: builds and pushes images to ECR (`eoan/participant-registry/<component>-<RP version>`, tag `<version>-<branch>.<build>` from `init.yaml`); on `develop`, also upgrades the existing dev release `participant-registry` (namespace `participant-registry`) |
 | `ci/deploy/` | The pinned central chart: `oan-chart.json` (oan-helm commit, chart version, archive and public-values SHA-256), `oan_chart.py` (download and verification), see `ci/deploy/README.md` |
@@ -65,7 +64,7 @@ One email and one phone number per person, across every register of people (`con
 is a person's sign-in, and Keycloak keeps one account per email; a phone number is how a person is reached. A save (web
 form, file import, change request) is refused when the email or the phone number already belongs to an active record,
 to a submission that is waiting for approval, or to a change request of another record that is waiting for approval,
-with the reason ("This phone number is already registered as STAFF-…"; the value itself is left out, because the
+with the reason ("This phone number is already registered as PS-…"; the value itself is left out, because the
 platform logs the reason). A change request is asked again when it is applied. A draft, a rejected submission and a
 record that is no longer active do not hold a value. Emails are compared without regard to capitals and spaces; phone
 numbers by their nine national digits, so `0911234567`, `+251911234567` and `911234567` are one number. Only the phone
@@ -105,54 +104,45 @@ registry gives it on approval (to do), and a save never sets it.
 
 ## The Staff register
 
-The other register: da-registry's register of the staff of the Ministry of
-Agriculture and the bureaus, kept as the starting point for the bank staff
-register.
+The people who act for an organisation: a bank's Bank Admins, Bank Agents and
+Bank Helpdesk users. A Bank Admin adds people from A2C, which submits them here;
+operators add a bank's first Bank Admin. The register started as da-registry's
+Ministry Staff register and keeps its mnemonic, `Staff`, so its classes keep
+their names; its ids, IDs and approval policies are the Participant Registry's
+own.
 
 | What | Where |
 |---|---|
-| Register, form, record page, labels | `meta_data/zz-staff/10_staff_register.sql` (everything written out) |
+| Register, form, record page, labels | `meta_data/zz-staff/10_staff_register.sql` |
+| Approval policies | `awe_meta_data/70_staff_approval.sql` (`registry.intake_form.pstaff`, `registry.change_request.pstaff`) |
 | Tables and fields | `register_domain/models/staff.py`, `register_domain/schemas/staff.py` (`g2p_register_staffs`, `g2p_register_history_staffs`, `g2p_intake_form_staffs`) |
 | Rules of the form | `register_domain/services/g2p_register_domain_service_staff.py` |
-| File import | `meta_data/zz-staff/20_staff_import.sql`, `ingestion_pipeline/enricher_services/g2p_staff_enricher_services.py`, `templates/import_file_to_openg2p_staff.json.j2` |
 
-The form asks for the Department (`STAFF_DEPARTMENT`) and the Designation
-(`STAFF_POSITION`, the field `position`): Master Data code lists made from the
-Ministry's units and designations. Marital status is `DA_MARITAL_STATUS`.
-"Reports to" is the Staff ID of an active record of the Staff register. The Work
-location goes as far down as the level of the designation: none for a federal
-one, then Region, Zone, Woreda and Kebele. It is in the same section of the form
-as the designation, because a change request carries only the fields of one
-section. The Staff ID is `STAFF-` and 10 digits, from the ID generator pool
-`staff` (`docker/local-dev/id-generator.yaml` locally, `registry.idgenerator` in
-the Helm values on a cluster).
+The fields are A2C's for a team member, with the three names of a person: name,
+father's and grandfather's name, gender (Master Data `GENDER`), language
+(English, Amharic, Afaan Oromo), the work email (the sign-in) and phone, and the
+organisation (the `ORG-` ID of an Active organisation), the role (Bank Admin, Bank
+Agent, Bank Helpdesk), an optional branch and one woreda of Master Data. The
+woreda is required for a Bank Agent, whom A2C finds for a lead by the farmer's
+woreda code, and optional for the other roles; a kebele is cut back to its
+woreda. The role and the woreda are one section of the form, because a change
+request carries one section's fields: a change to Bank Agent must bring the
+woreda. A person keeps their organisation: working for another bank is a new
+record. One email and one phone number per person (see above). The record header
+makes a person Inactive, with a reason, or Active again while their organisation
+is Active; an organisation cannot be made Inactive while it has active staff. The
+Staff ID is `PS-` and 10 digits, from the ID generator pool `staff`.
 
-Bulk import: Staff portal > Staff > Create New Submission > Import from file >
-Staff Import, from **Download sample file** in the dialog, or `import-templates/Staff_Import_Template.xlsx` (drop-downs, a
-"Lists" sheet and a "How to fill" sheet) or `.csv`. Each row goes through the
-platform's ingestion pipeline; a row is refused with a readable reason, recorded
-in `incoming_classified_data`, and the others carry on; an accepted row waits for
-approval like a form someone typed in.
+Decided and still to do: a person a Bank Admin adds from A2C needs no registry
+approval (the Bank Admin is the approver), and a bank's first Bank Admin is
+approved with the bank; until then both policies have two stages.
 
-Approval. Registering a staff member, on the form or from a file, goes through
-two stages (`registry.intake_form.da`, a policy key still named for DA). A
-change to a staff member is approved under the Staff register's own policy
-`registry.change_request.staff` (`awe_meta_data/50_staff_change_request.sql`):
-two stages (`alex.carter`, then `nina.patel`, plus `admin` on both). These are
-the platform's example users: an environment's approvers are set in the AWE
-admin portal.
-
-One staff member per Fayda ID: a save (form, file import, change request) is
-refused when the Fayda ID already belongs to an active staff record or to a staff
-submission waiting for approval, and a unique index on the active records is the
-last guard.
-
-The list page labels a field by register ("Staff ID") through one copied
-platform page, `ui/staff-ui/overrides/src/app/[locale]/register/[type]/page.tsx`.
-It differs from the platform's by a label lookup; `test/test_staff_ui_page_copy.py`
-holds the difference and fails when the staff-ui pin (`ui/staff-ui/deps.json`)
-moves, which is when the copy must be taken again. The two Staff code lists are
-in the openg2p-data pack since its PR #92, the commit db-seed pins.
+The list page labels a field by register ("Staff ID", "Organisation ID")
+through one copied platform page,
+`ui/staff-ui/overrides/src/app/[locale]/register/[type]/page.tsx`. It differs
+from the platform's by a label lookup; `test/test_staff_ui_page_copy.py` holds
+the difference and fails when the staff-ui pin (`ui/staff-ui/deps.json`) moves,
+which is when the copy must be taken again.
 
 ## Run locally
 

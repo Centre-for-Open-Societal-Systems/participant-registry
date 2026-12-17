@@ -40,17 +40,7 @@ OUTGOING_TOPICS = "outgoing_topics"
 OUTGOING_TOPICS_COLUMNS = ("topic_type", "partner_id")
 NATIVE_COMPAT_SQL = Path(__file__).with_name("native_schema_compat.sql")
 
-# Register tables that hold one active record per Fayda ID, with the index that
-# says so. The app adds the registers of people it starts (unique_fayda_on).
-FAYDA_UNIQUE: dict[str, str] = {}
-
-
-def unique_fayda_on(table: str) -> None:
-    """Keep one active record per Fayda ID on another register table."""
-    FAYDA_UNIQUE.setdefault(table, f"ux_{table}_foundational_id_active")
-
-
-# Other values one active record holds alone, (table, column) -> index, such as an
+# Values one active record holds alone, (table, column) -> index, such as an
 # organisation's TIN. The app adds them as it starts (unique_active_on).
 ACTIVE_UNIQUE: dict[tuple[str, str], str] = {}
 
@@ -77,8 +67,8 @@ def pending_ddl(catalog: dict) -> list[str]:
 
     catalog: {"columns": {table: {column: default or None}}, "indexes": {index name}}
     A table missing from "columns" does not exist; nothing is planned for it
-    (the platform creates tables). The unique Fayda ID index is planned
-    separately, because it depends on the data.
+    (the platform creates tables). The unique indexes are planned separately,
+    because they depend on the data.
     """
     columns = catalog.get("columns", {})
     plan: list[str] = []
@@ -94,7 +84,7 @@ def pending_ddl(catalog: dict) -> list[str]:
 async def read_catalog(conn) -> dict:
     """Columns (with defaults) and indexes of the tables these steps touch.
     Catalog reads only: no lock on the tables themselves."""
-    tables = [OUTGOING_TOPICS] + [table for table in FAYDA_UNIQUE if table != OUTGOING_TOPICS]
+    tables = [OUTGOING_TOPICS]
     tables += [table for table, _column in ACTIVE_UNIQUE if table not in tables]
     tables += [r.register_table for r in contact_uniqueness.REGISTERS if r.register_table not in tables]
     columns: dict[str, dict] = {}
@@ -129,37 +119,12 @@ def contact_index_ddl(rule: contact_uniqueness.Rule, register: contact_uniquenes
 async def _plan(conn) -> list[str]:
     catalog = await read_catalog(conn)
     plan = pending_ddl(catalog)
-    # Last line of defence for "one Fayda ID, one person" in a register: the
-    # checks at save time catch duplicates first, this stops one reaching the
-    # register anyway. Active records only, so deactivating a wrong record
-    # frees its Fayda ID for the real owner. Skipped (with a warning) where
-    # duplicates already exist, so startup never fails on old data.
-    for table, index in FAYDA_UNIQUE.items():
-        if "foundational_id" not in catalog["columns"].get(table, {}) or index in catalog["indexes"]:
-            continue
-        duplicates = (
-            await conn.execute(
-                text(
-                    f'SELECT foundational_id FROM "public"."{table}" '
-                    "WHERE record_status = 'ACTIVE' AND foundational_id IS NOT NULL "
-                    "GROUP BY foundational_id HAVING COUNT(*) > 1 LIMIT 5"
-                )
-            )
-        ).scalars().all()
-        if duplicates:
-            _logger.warning(
-                "Not adding the unique Fayda ID index on %s: active records share Fayda IDs %s. "
-                "Resolve them and restart.",
-                table,
-                duplicates,
-            )
-        else:
-            plan.append(
-                f'CREATE UNIQUE INDEX IF NOT EXISTS "{index}" ON "public"."{table}" '
-                '("foundational_id") WHERE record_status = \'ACTIVE\' AND foundational_id IS NOT NULL'
-            )
-    # The same last line of defence for the other values one active record holds
-    # alone (ACTIVE_UNIQUE), such as an organisation's TIN.
+    # Last line of defence for a value one active record holds alone
+    # (ACTIVE_UNIQUE), such as an organisation's TIN: the checks at save time
+    # catch duplicates first, this stops one reaching the register anyway.
+    # Active records only, so deactivating a wrong record frees its value.
+    # Skipped (with a warning) where duplicates already exist, so startup never
+    # fails on old data.
     for (table, column), index in ACTIVE_UNIQUE.items():
         if column not in catalog["columns"].get(table, {}) or index in catalog["indexes"]:
             continue
