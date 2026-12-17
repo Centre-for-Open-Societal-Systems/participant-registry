@@ -1,12 +1,12 @@
-name: da-openg2p
+name: participant-openg2p
 
-# Compose project "da-openg2p" (not "participant-registry", which the Frappe DA
-# Service dev stack already uses).
-#
-# Self-contained local dev stack for the DA (Development Agent) Registry:
+# Self-contained local dev stack for the Participant Registry:
 # infra (Postgres, Redis, MinIO, Keycloak), IAM + AWE (Approval Workflow
-# Engine), the Master Data (geo/reference) catalogue, and the DA registry
+# Engine), the Master Data (geo/reference) catalogue, and the registry
 # services built from source (component Dockerfiles under docker/).
+# The local Keycloak setup (docker/local-dev/keycloak-init.sh) is still
+# da-registry's, with its DA Services client and roles; it is redone with the
+# partner realm.
 #
 # Quick start:
 #   docker compose up --build -d

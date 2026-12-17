@@ -19,7 +19,6 @@ RUN npm install
 # The sample files of the bulk uploads (Import from file -> Download sample file,
 # overrides/src/oan/sampleFiles.ts), served from /import-templates/. Copied after
 # npm install has materialized .app/, before the build copies .app/public.
-COPY import-templates/DA_Import_Template.xlsx ./.app/public/import-templates/
 COPY import-templates/Staff_Import_Template.xlsx ./.app/public/import-templates/
 RUN npm run build \
  && mkdir -p /out \

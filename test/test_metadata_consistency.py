@@ -1,4 +1,4 @@
-"""Guard: every field name the metadata, templates and reporting views use is a column of the model.
+"""Guard: every field name the metadata and templates use is a column of the model.
 
 A field name that does not match a column fails silently: the platform saves nothing for a widget bound to a
 missing column, a search or filter on it finds nothing, a DCI field is always empty, and a reporting view breaks
@@ -53,10 +53,9 @@ PACK_LISTS = {"GENDER", "MARITAL_STATUS", "PREFIX", "DA_EDUCATION_LEVEL", "DA_SP
 KNOWN_NOT_IN_PACK: set[str] = set()
 
 # Fields the import template writes that are not columns of the section's register, so they are never stored.
-# The Qualification register has no source column (the education row's source is the DA's). Either drop the field
-# from the template or add the column (with a migration); then remove the entry: the test fails while a listed gap
-# no longer exists.
-KNOWN_UNSTORED = {("import_file_to_openg2p_da", "da_qualification", "source")}
+# Either drop the field from the template or add the column (with a migration); then remove the entry: the test
+# fails while a listed gap no longer exists.
+KNOWN_UNSTORED: set[tuple[str, str, str]] = set()
 
 
 @cache
@@ -101,7 +100,7 @@ def sections():
     """{section mnemonic: register mnemonic of the records the section holds (section_register_id)}."""
     ids = register_ids()
     return {mnemonic: ids[record_register] for text in seed_sql().values() for _, record_register, mnemonic in
-            re.findall(rf"'({UUID})','\w+_section_\d+','({UUID})','(?:TRUE|FALSE)','(\w+)'", text)}
+            re.findall(rf"'({UUID})','\w+_section_\d+','({UUID})','?(?:TRUE|FALSE)'?,'(\w+)'", text)}
 
 
 def test_core_columns_follow_the_platform_pin():
@@ -111,11 +110,11 @@ def test_core_columns_follow_the_platform_pin():
 
 def test_model_source_yields_every_register():
     registers, tables = models()
-    assert set(registers) == set(register_ids().values()) == {"DA", "Qualification", "Dependent", "Staff"}
-    assert set(tables) == {"g2p_register_das", "g2p_register_qualifications", "g2p_register_dependents", "g2p_register_staffs"}
-    assert {"internal_record_id", "foundational_id", "geo_lowest_level_value_id", "position", "kebele_code"} \
-        <= columns("DA")
-    assert {"da_identity", "da_service", "da_location", "da_qualification", "da_dependent"} <= set(sections())
+    assert set(registers) == set(register_ids().values()) == {"Staff"}
+    assert set(tables) == {"g2p_register_staffs"}
+    assert {"internal_record_id", "foundational_id", "geo_lowest_level_value_id", "position", "woreda_code"} \
+        <= columns("Staff")
+    assert {"staff_identity", "staff_contact", "staff_service"} <= set(sections())
 
 
 def test_widgets_bind_to_columns():
@@ -140,7 +139,7 @@ def test_widgets_bind_to_columns():
             bound.add((mnemonic, field))
             if field not in columns(mnemonic):
                 problems.append((name, mnemonic, field))
-    assert {("DA", "position"), ("Qualification", "passout_year"), ("Dependent", "relationship")} <= bound
+    assert {("Staff", "position"), ("Staff", "mobile_number")} <= bound
     assert not problems, problems
 
 
@@ -159,38 +158,23 @@ def test_register_schemas_name_columns():
                 found.add((mnemonic, match.group(1)))
                 if match.group(1) not in columns(mnemonic):
                     problems.append((name, mnemonic, match.group(1)))
-    assert {("DA", "foundational_id"), ("DA", "kebele_code"), ("Qualification", "passout_year"),
-            ("Dependent", "member_name")} <= found
+    assert {("Staff", "foundational_id"), ("Staff", "woreda_code")} <= found
     assert not problems, problems
 
 
 def test_templates_read_columns():
-    """The DCI response (openg2p_da_to_dci) reads the DA record; the import template writes each intake section's
-    fields, which must be columns of the register the section holds."""
-    templates = EXT / "templates"
-    dci = set(re.findall(r"\bda\.get\('(\w+)'\)", (templates / "openg2p_da_to_dci.json.j2").read_text()))
-    assert {"functional_record_id", "foundational_id", "kebele_code"} <= dci
-    problems = [("openg2p_da_to_dci", "DA", f) for f in sorted(dci - columns("DA"))]
-    text = (templates / "import_file_to_openg2p_da.json.j2").read_text()
+    """The import template writes each intake section's fields, which must be columns of the register the section
+    holds."""
+    text = (EXT / "templates" / "import_file_to_openg2p_staff.json.j2").read_text()
     by_section = {section: set(re.findall(r'^\s+"(\w+)":', body, re.M))
                   for section, body in re.findall(r'^  "(\w+)": \[\n(.*?)^  \]', text, re.S | re.M)}
-    # The Work location is in the designation section (97c_designation_location_reporting.sql).
-    assert {"da_identity", "da_contact", "da_service", "da_qualification"} == set(by_section)
+    assert {"staff_identity", "staff_contact", "staff_service"} == set(by_section)
+    problems = []
     for section, fields in sorted(by_section.items()):
         assert section in sections(), section
-        problems += [("import_file_to_openg2p_da", section, f) for f in sorted(fields - columns(sections()[section]))]
+        problems += [("import_file_to_openg2p_staff", section, f) for f in sorted(fields - columns(sections()[section]))]
     new, fixed = set(problems) - KNOWN_UNSTORED, KNOWN_UNSTORED - set(problems)
     assert not new and not fixed, {"new": sorted(new), "fixed, remove from KNOWN_UNSTORED": sorted(fixed)}
-
-
-def test_reporting_views_read_columns():
-    sql = re.sub(r"--[^\n]*", "", (ROOT / "docker/db-seed/reporting_views.sql").read_text())
-    aliases = {"da": "DA", "q": "Qualification"}
-    assert re.search(r"FROM g2p_register_das da\b", sql) and re.search(r"FROM g2p_register_qualifications q\b", sql)
-    read = {(aliases[a], f) for a, f in re.findall(r"\b(da|q)\.(\w+)", sql)}
-    assert {("DA", "position"), ("DA", "geo_code_hierarchy_json"), ("Qualification", "passout_year")} <= read
-    problems = sorted((m, f) for m, f in read if f not in columns(m))
-    assert not problems, problems
 
 
 def test_dropdowns_read_lists_of_the_pinned_pack():
@@ -198,7 +182,7 @@ def test_dropdowns_read_lists_of_the_pinned_pack():
     assert pin and pin.group(1) == PACK_REF, "openg2p-data pin moved: re-check PACK_LISTS against the new commit"
     used = {a for text in seed_sql().values()
             for a in re.findall(r"""attribute_id['"]\s*[,:]\s*['"](\w+)['"]""", text)}
-    assert {"DA_POSITION", "DA_SPECIALISATION", "DA_EDUCATION_LEVEL"} <= used
+    assert {"STAFF_DEPARTMENT", "STAFF_POSITION"} <= used
     missing = used - PACK_LISTS
     assert missing == KNOWN_NOT_IN_PACK, {"not in the pack": sorted(missing - KNOWN_NOT_IN_PACK),
                                           "now in the pack, remove": sorted(KNOWN_NOT_IN_PACK - missing)}

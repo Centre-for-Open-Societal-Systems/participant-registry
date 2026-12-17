@@ -53,13 +53,6 @@ class ConfigurationTests(unittest.TestCase):
     def test_every_statement_can_run_again(self):
         self.assertEqual(SQL.count("INSERT INTO"), SQL.count("ON CONFLICT"))
 
-    def test_the_da_import_is_as_it_was(self):
-        da = (SRC / "meta_data" / "registry-configurations" / "g2p_registry_import_file_configurations.sql").read_text()
-        self.assertIn("'DA Import'", da)
-        self.assertNotIn("Staff", da)
-        rules = (SRC / "meta_data" / "registry-inbound-message-rules" / "incoming_model_semantic_patterns.sql").read_text()
-        self.assertNotIn("Staff", rules.replace("Staff Portal", ""))
-
 
 class TemplateTests(unittest.TestCase):
     def test_the_row_is_split_into_the_sections_of_the_staff_form(self):
@@ -122,11 +115,6 @@ class SheetTests(unittest.TestCase):
         for value in ("Bureau Head", "Minister", "Finance Executive Office", "Farmer Training Centre"):
             self.assertIn(value, strings)
         self.assertEqual(first.count('<dataValidation '), 5)  # Salutation, Gender, Marital Status, Department, Designation
-
-    def test_the_da_sheet_did_not_get_the_staff_columns(self):
-        header = (SHEETS / "DA_Import_Template.csv").read_text().splitlines()[0].split(",")
-        self.assertNotIn("Department", header)
-        self.assertIn("Reports To (DA ID)", header)
 
 
 if __name__ == "__main__":

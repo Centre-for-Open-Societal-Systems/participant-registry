@@ -7,8 +7,6 @@
 export type SampleFile = { href: string; fileName: string };
 
 const SAMPLE_FILES: Record<string, string> = {
-    // DA Import
-    '6f1c2d8e-4a7b-4c3e-9d2f-8b5a1e7c3fb2': 'DA_Import_Template.xlsx',
     // Staff Import
     '7a2d3e9f-5b8c-4d4f-8e3a-9c6b2f8d4a21': 'Staff_Import_Template.xlsx',
 };

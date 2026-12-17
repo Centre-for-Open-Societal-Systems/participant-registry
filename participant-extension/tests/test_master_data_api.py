@@ -1,6 +1,5 @@
 """The import enrichers read Master Data only through its API
-(master_data_api.py): the request envelope and token, the geo index, and the
-Kebele lookup by names or by id on top of it."""
+(master_data_api.py): the request envelope and token, and the geo index."""
 
 import importlib
 import sys
@@ -9,7 +8,6 @@ from unittest import mock
 
 sys.modules.setdefault("openg2p_registry_extensions", importlib.import_module("openg2p_registry_participant_extension"))
 from openg2p_registry_participant_extension.ingestion_pipeline.enricher_services import master_data_api as api  # noqa: E402
-from openg2p_registry_participant_extension.ingestion_pipeline.enricher_services import g2p_da_enricher_services as enr  # noqa: E402
 
 LEVELS = [{"level_id": "level-country", "level_mnemonic": "country"}, {"level_id": "level-region", "level_mnemonic": "region"}, {"level_id": "level-zone", "level_mnemonic": "zone"},
           {"level_id": "level-woreda", "level_mnemonic": "woreda"}, {"level_id": "level-kebele", "level_mnemonic": "kebele"}]
@@ -37,7 +35,6 @@ def fake_post(path, payload=None, pagination=None):
 class TestGeo(unittest.TestCase):
     def setUp(self):
         api.invalidate()
-        enr._MasterDataGeo._name_index = None
         patcher = mock.patch.object(api, "post", side_effect=fake_post)
         self.post = patcher.start()
         self.addCleanup(patcher.stop)
@@ -47,31 +44,6 @@ class TestGeo(unittest.TestCase):
         api.geo_index()
         api.geo_index()
         self.assertEqual(self.post.call_count, 1 + len(LEVELS))
-
-    def test_resolve_by_names_follows_the_chain(self):
-        geo = enr._MasterDataGeo.resolve({"region": "tigray", "zone": "North Western", "woreda": "Tahtay Adiyabo", "kebele": "ADI HAGERAY"})
-        self.assertEqual(geo["lowest_level_value_id"], "K1")  # not K2: same name under another woreda
-        # From the root down, as the form's geo widget saves it: the widget shows
-        # nothing for a chain that does not start at the root level.
-        self.assertEqual([h["level_value_id"] for h in geo["hierarchy"]], ["C1", "R1", "Z1", "W1", "K1"])
-        self.assertEqual(geo["hierarchy"][0]["level_mnemonic"], "country")
-        self.assertEqual(geo["hierarchy"][4], {"level": "kebele", "level_id": "level-kebele", "level_mnemonic": "kebele",
-                                               "level_value_id": "K1", "level_value_mnemonic": "Adi Hageray"})
-
-    def test_resolve_errors_name_the_place(self):
-        base = {"region": "Tigray", "zone": "North Western", "woreda": "Tahtay Adiyabo"}
-        with self.assertRaisesRegex(ValueError, "Kebele 'Nowhere' was not found in Tigray / North Western / Tahtay Adiyabo"):
-            enr._MasterDataGeo.resolve({**base, "kebele": "Nowhere"})
-        with self.assertRaisesRegex(ValueError, "Kebele 'Badme' matches more than one place"):
-            enr._MasterDataGeo.resolve({**base, "kebele": "Badme"})
-
-    def test_resolve_by_id(self):
-        geo = enr._MasterDataGeo.resolve_by_id("K2")
-        self.assertEqual([h["level_value_id"] for h in geo["hierarchy"]], ["C1", "R1", "Z1", "W2", "K2"])
-        with self.assertRaisesRegex(ValueError, "Location 'X' not found in Master Data"):
-            enr._MasterDataGeo.resolve_by_id("X")
-        with self.assertRaisesRegex(ValueError, "is a woreda, not a kebele"):
-            enr._MasterDataGeo.resolve_by_id("W1")
 
 
 class TestPost(unittest.TestCase):

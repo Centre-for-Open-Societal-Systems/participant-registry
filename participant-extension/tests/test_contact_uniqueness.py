@@ -1,6 +1,8 @@
-"""One email and one phone number per person, across the DA and the Staff
-registers (contact_uniqueness, and _check_contacts_unique of both domain
-services). The database is replaced by a connection that answers from a list,
+"""One email and one phone number per person, across every register of
+people (contact_uniqueness, and _check_contacts_unique of the Staff domain
+service). The Staff register is the only one so far; a second, made-up
+register (OTHER) stands in for the next one, so a value held in another
+register is still tested. The database is replaced by a connection that answers from a list,
 so this runs without a database; the SQL itself is run on the local stack.
 
 Imports openg2p_registry_core, so it runs in the container, not on a bare host.
@@ -14,18 +16,14 @@ from unittest import mock
 from openg2p_registry_core.errors import G2PRegistryException
 from openg2p_registry_participant_extension import contact_uniqueness as cu
 from openg2p_registry_participant_extension import startup_migration as sm
-from openg2p_registry_participant_extension.register_domain.services import g2p_register_domain_service_da as da_module
 from openg2p_registry_participant_extension.register_domain.services import g2p_register_domain_service_staff as staff_module
-from openg2p_registry_participant_extension.register_domain.services.exceptions import EXCEPTION_TYPES
-from openg2p_registry_participant_extension.register_domain.services.push_status import exception_type
 from openg2p_registry_participant_extension.register_domain.services.required_fields_mixin import RequiredFieldsMixin
 
-DA, STAFF = cu.REGISTERS
+REGISTERS = cu.REGISTERS  # as the extension has them
+(STAFF,) = REGISTERS
+OTHER = cu.Register("g2p_register_others", "g2p_intake_form_others")
 EMAIL, PHONE = cu.RULES
-SERVICES = (
-    ("DA", da_module.G2PRegisterDomainServiceDA),
-    ("Staff", staff_module.G2PRegisterDomainServiceStaff),
-)
+SERVICES = (("Staff", staff_module.G2PRegisterDomainServiceStaff),)
 # One value of each rule, as it is typed.
 VALUES = ((EMAIL, "a@example.org"), (PHONE, "0911234567"))
 
@@ -33,13 +31,17 @@ VALUES = ((EMAIL, "a@example.org"), (PHONE, "0911234567"))
 # By default the register holds no value for the record being saved, so every
 # value is looked up; TestAKeptValue covers the record that keeps its value.
 _NOT_KEPT = mock.patch.object(cu, "kept", mock.AsyncMock(return_value=False))
+# Two registers of people, so that a value held in the other one is tested too.
+_TWO_REGISTERS = mock.patch.object(cu, "REGISTERS", (OTHER, STAFF))
 
 
 def setUpModule():
     _NOT_KEPT.start()
+    _TWO_REGISTERS.start()
 
 
 def tearDownModule():
+    _TWO_REGISTERS.stop()
     _NOT_KEPT.stop()
 
 
@@ -69,7 +71,7 @@ class TestBothServicesRefuseATakenValue(unittest.TestCase):
 
     def test_a_value_of_an_active_record_is_refused_whichever_register_holds_it(self):
         for case, service, rule, value in each(services=True):
-            for holder in ("DA-6170653590", "STAFF-1234567890"):
+            for holder in ("OTHER-6170653590", "STAFF-1234567890"):
                 with self.subTest(case, holder=holder):
                     with self.assertRaises(G2PRegistryException) as raised:
                         check(service, {rule.column: value}, (holder, None))
@@ -95,7 +97,7 @@ class TestBothServicesRefuseATakenValue(unittest.TestCase):
         for case, service, rule, _ in each(services=True):
             for record in ({"first_name": "Abebe"}, {rule.column: None}, {rule.column: ""}, {rule.column: "   "}):
                 with self.subTest(case, record=record):
-                    check(service, record, ("DA-1", None)).assert_not_awaited()
+                    check(service, record, ("OTHER-1", None)).assert_not_awaited()
 
     def test_a_contact_section_is_asked_about_its_email_and_then_its_phone_number(self):
         for name, service in SERVICES:
@@ -124,7 +126,7 @@ class TestBothServicesRefuseATakenValue(unittest.TestCase):
         for name, service in SERVICES:
             with self.subTest(register=name):
                 record = {"telegram_number": "0911234567", "alternate_number": "0911234567"}
-                check(service, record, ("DA-1", None)).assert_not_awaited()
+                check(service, record, ("OTHER-1", None)).assert_not_awaited()
 
     def test_both_services_run_the_check_on_every_save(self):
         # validate_domain_attributes is the one way in for the form, a file, the push and a change request.
@@ -199,7 +201,7 @@ class TestTheValuesAreAskedAgainAtSubmit(unittest.TestCase):
                 self.assertTrue(all(call.args[3] is None for call in lookup.await_args_list))
 
     def test_a_form_without_the_values_is_not_looked_up(self):
-        self.submit({"first_name": "Abebe"}, ("DA-1", None)).assert_not_awaited()
+        self.submit({"first_name": "Abebe"}, ("OTHER-1", None)).assert_not_awaited()
 
     def test_the_submit_step_runs_the_check_before_the_platform_takes_the_form(self):
         source = inspect.getsource(RequiredFieldsMixin.finalize_submission_with_session)
@@ -244,7 +246,7 @@ class Conn:
         raise AssertionError(f"unexpected query: {sql}")
 
 
-ALL_TABLES = {DA.register_table, DA.intake_table, STAFF.register_table, STAFF.intake_table}
+ALL_TABLES = {OTHER.register_table, OTHER.intake_table, STAFF.register_table, STAFF.intake_table}
 
 
 def find(conn, rule, value, own=""):
@@ -267,11 +269,11 @@ class TestWhoHoldsAValue(unittest.TestCase):
                     self.assertIn(f'"{table}"', asked)
                 self.assertIn(f'"{rule.column}"', asked)
 
-    def test_an_active_da_holds_it(self):
+    def test_an_active_record_of_another_register_holds_it(self):
         for case, rule, value in each():
             with self.subTest(case):
-                conn = Conn(ALL_TABLES, registered={DA.register_table: "DA-1"})
-                self.assertEqual(find(conn, rule, value), ("DA-1", None))
+                conn = Conn(ALL_TABLES, registered={OTHER.register_table: "OTHER-1"})
+                self.assertEqual(find(conn, rule, value), ("OTHER-1", None))
 
     def test_an_active_staff_member_holds_it(self):
         for case, rule, value in each():
@@ -281,7 +283,7 @@ class TestWhoHoldsAValue(unittest.TestCase):
 
     def test_a_submission_of_either_register_holds_it(self):
         for case, rule, value in each():
-            for table in (DA.intake_table, STAFF.intake_table):
+            for table in (OTHER.intake_table, STAFF.intake_table):
                 with self.subTest(case, table=table):
                     self.assertEqual(find(Conn(ALL_TABLES, submissions={table: "REF-1"}), rule, value), (None, "REF-1"))
 
@@ -289,14 +291,14 @@ class TestWhoHoldsAValue(unittest.TestCase):
         for case, rule, value in each():
             with self.subTest(case):
                 conn = Conn(
-                    ALL_TABLES, registered={STAFF.register_table: "STAFF-1"}, submissions={DA.intake_table: "REF-1"}
+                    ALL_TABLES, registered={STAFF.register_table: "STAFF-1"}, submissions={OTHER.intake_table: "REF-1"}
                 )
                 self.assertEqual(find(conn, rule, value), ("STAFF-1", None))
 
     def test_a_record_without_an_id_yet_is_still_a_holder(self):
         for case, rule, value in each():
             with self.subTest(case):
-                conn = Conn(ALL_TABLES, registered={DA.register_table: ""})
+                conn = Conn(ALL_TABLES, registered={OTHER.register_table: ""})
                 self.assertEqual(find(conn, rule, value), ("another record", None))
 
     def test_the_email_is_compared_trimmed_and_in_lower_case_and_the_own_record_is_passed(self):
@@ -318,9 +320,9 @@ class TestWhoHoldsAValue(unittest.TestCase):
     def test_a_caller_with_a_session_is_answered_on_it_and_no_other_connection_is_opened(self):
         for case, rule, value in each():
             with self.subTest(case):
-                conn = Conn(ALL_TABLES, registered={DA.register_table: "DA-1"})
+                conn = Conn(ALL_TABLES, registered={OTHER.register_table: "OTHER-1"})
                 with mock.patch.object(cu, "dbengine") as dbengine:
-                    self.assertEqual(asyncio.run(cu.find_owner(rule, value, "", conn)), ("DA-1", None))
+                    self.assertEqual(asyncio.run(cu.find_owner(rule, value, "", conn)), ("OTHER-1", None))
                 dbengine.get.assert_not_called()
 
     def test_a_blank_value_asks_nothing(self):
@@ -334,7 +336,7 @@ class TestWhoHoldsAValue(unittest.TestCase):
     def test_a_register_whose_tables_do_not_exist_is_left_out(self):
         for case, rule, value in each():
             with self.subTest(case):
-                conn = Conn({DA.register_table, DA.intake_table})
+                conn = Conn({OTHER.register_table, OTHER.intake_table})
                 self.assertEqual(find(conn, rule, value), (None, None))
                 self.assertFalse([sql for sql, _ in conn.calls if "staffs" in sql and "information_schema" not in sql])
 
@@ -352,12 +354,11 @@ class TestAWaitingChangeRequest(unittest.TestCase):
                 self.assertEqual(
                     message, f"This {rule.label.lower()} is already in change request CR-1, which is waiting for a decision."
                 )
-                self.assertEqual(exception_type(message), rule.exception_type)
 
     def test_a_record_and_a_submission_are_reported_before_a_change_request(self):
         for case, rule, value in each():
             with self.subTest(case):
-                conn = Conn(ALL_TABLES, submissions={DA.intake_table: "REF-1"}, change_request="CR-1")
+                conn = Conn(ALL_TABLES, submissions={OTHER.intake_table: "REF-1"}, change_request="CR-1")
                 self.assertEqual(find(conn, rule, value), (None, "REF-1"))
 
     def test_the_change_request_query(self):
@@ -384,9 +385,9 @@ class TestAWaitingChangeRequest(unittest.TestCase):
         for case, service, rule, value in each(services=True):
             with self.subTest(case):
                 with self.assertRaises(G2PRegistryException) as raised:
-                    self.apply(service, [{"edit_action": "UPDATE", rule.column: value}], ("DA-7", None))
+                    self.apply(service, [{"edit_action": "UPDATE", rule.column: value}], ("OTHER-7", None))
                 message = str(raised.exception.message)
-                self.assertTrue(message.startswith(f"Cannot apply this change. This {rule.label.lower()} is already registered as DA-7"), message)
+                self.assertTrue(message.startswith(f"Cannot apply this change. This {rule.label.lower()} is already registered as OTHER-7"), message)
                 self.assertNotIn(str(value), message)
 
     def test_a_free_value_is_applied_and_the_record_itself_is_left_out(self):
@@ -400,7 +401,7 @@ class TestAWaitingChangeRequest(unittest.TestCase):
         for name, service in SERVICES:
             with self.subTest(name):
                 lookup, _ = self.apply(service, [{"edit_action": "NO_CHANGE", "email": "a@example.org"},
-                                                 {"edit_action": "UPDATE", "department": "X"}], ("DA-7", None))
+                                                 {"edit_action": "UPDATE", "department": "X"}], ("OTHER-7", None))
                 lookup.assert_not_awaited()
 
 
@@ -420,8 +421,8 @@ class TestAChangeRequestRowWithoutItsRecordId(unittest.TestCase):
 
 
 class TestTheWorker(unittest.TestCase):
-    def test_the_worker_puts_the_da_intake_service_in_front_too(self):
-        # The worker saves and submits file rows and DA Services pushes, so the submit-step checks run there.
+    def test_the_worker_puts_the_intake_service_in_front_too(self):
+        # The worker saves and submits file rows, so the submit-step checks run there.
         import openg2p_registry_participant_extension as package
 
         source = inspect.getsource(package)
@@ -437,7 +438,7 @@ class TestAKeptValue(unittest.TestCase):
         for case, service, rule, value in each(services=True):
             with self.subTest(case):
                 with mock.patch.object(cu, "kept", mock.AsyncMock(return_value=True)) as kept:
-                    lookup = check(service, {"internal_record_id": "rec-1", rule.column: value}, ("DA-7", None))
+                    lookup = check(service, {"internal_record_id": "rec-1", rule.column: value}, ("OTHER-7", None))
                 kept.assert_awaited()
                 lookup.assert_not_awaited()
 
@@ -445,12 +446,12 @@ class TestAKeptValue(unittest.TestCase):
         for case, service, rule, value in each(services=True):
             with self.subTest(case):
                 with self.assertRaises(G2PRegistryException):
-                    check(service, {"internal_record_id": "rec-1", rule.column: value}, ("DA-7", None))
+                    check(service, {"internal_record_id": "rec-1", rule.column: value}, ("OTHER-7", None))
 
     def test_a_new_record_is_not_asked_what_it_keeps(self):
         with mock.patch.object(cu, "kept", mock.AsyncMock(return_value=True)) as kept:
             with self.assertRaises(G2PRegistryException):
-                check(SERVICES[0][1], {"mobile_number": "0911234567"}, ("DA-7", None))
+                check(SERVICES[0][1], {"mobile_number": "0911234567"}, ("OTHER-7", None))
         kept.assert_not_awaited()
 
     def stored(self, value):
@@ -464,7 +465,7 @@ class TestAKeptValue(unittest.TestCase):
                 if "information_schema" in sql:
                     result.scalars.return_value = list(params["names"])
                 else:
-                    result.first.return_value = None if value is None or "g2p_register_das" not in sql else (value,)
+                    result.first.return_value = None if value is None or "g2p_register_others" not in sql else (value,)
                 return result
         return Conn()
 
@@ -529,8 +530,8 @@ class TestTheQueries(unittest.TestCase):
                     self.assertIn(f"WHERE {rule.key_of(column)} = :value", sql)
 
     def test_the_queries_are_the_ones_the_email_rule_had(self):
-        self.assertIn('WHERE lower(btrim("email")) = :value', EMAIL.registered_sql(DA))
-        self.assertIn('WHERE lower(btrim(f."email")) = :value', EMAIL.submission_sql(DA))
+        self.assertIn('WHERE lower(btrim("email")) = :value', EMAIL.registered_sql(OTHER))
+        self.assertIn('WHERE lower(btrim(f."email")) = :value', EMAIL.submission_sql(OTHER))
 
     def test_the_other_numbers_of_a_person_are_not_compared(self):
         for rule in cu.RULES:
@@ -539,14 +540,14 @@ class TestTheQueries(unittest.TestCase):
                 self.assertNotIn("telegram", both)
                 self.assertNotIn("alternate", both)
 
-    def test_the_rules_cover_the_da_and_the_staff_registers(self):
+    def test_the_rules_cover_the_staff_register(self):
         self.assertEqual(
-            [(r.register_table, r.intake_table) for r in cu.REGISTERS],
-            [("g2p_register_das", "g2p_intake_form_das"), ("g2p_register_staffs", "g2p_intake_form_staffs")],
+            [(r.register_table, r.intake_table) for r in REGISTERS],
+            [("g2p_register_staffs", "g2p_intake_form_staffs")],
         )
 
 
-class TestMessagesAndPushStatus(unittest.TestCase):
+class TestMessages(unittest.TestCase):
     def test_messages(self):
         for case, rule, value in each():
             with self.subTest(case):
@@ -556,47 +557,19 @@ class TestMessagesAndPushStatus(unittest.TestCase):
 
     def test_the_reasons_as_the_user_reads_them(self):
         self.assertEqual(
-            EMAIL.duplicate_message("a@example.org", "DA-1", None),
-            "This email is already registered as DA-1. "
+            EMAIL.duplicate_message("a@example.org", "OTHER-1", None),
+            "This email is already registered as OTHER-1. "
             "Two people cannot share an email: enter this person's own email.",
         )
         self.assertEqual(
-            PHONE.duplicate_message("0911234567", "DA-1", None),
-            "This phone number is already registered as DA-1. "
+            PHONE.duplicate_message("0911234567", "OTHER-1", None),
+            "This phone number is already registered as OTHER-1. "
             "Two people cannot share a phone number: enter this person's own number.",
         )
         self.assertEqual(
             PHONE.duplicate_message("0911234567", None, "REF-1"),
             "This phone number is already in submission REF-1, which is waiting for a decision.",
         )
-
-    def test_each_reason_has_its_own_exception_type_and_a_fayda_reason_stays_a_duplicate_identity(self):
-        for rule, value, kind in ((EMAIL, "a@example.org", "DUPLICATE_EMAIL"), (PHONE, "0911234567", "DUPLICATE_PHONE")):
-            with self.subTest(rule.column):
-                self.assertEqual(rule.exception_type, kind)
-                self.assertEqual(exception_type(rule.duplicate_message(value, "DA-1", None)), kind)
-                self.assertEqual(exception_type(rule.duplicate_message(value, None, "REF")), kind)
-                # wrapped by the pipeline, and by the submit step
-                self.assertEqual(
-                    exception_type(f"Validation failed: {rule.label} {value} is already registered as DA-1. Two ..."), kind
-                )
-                self.assertEqual(
-                    exception_type(
-                        f"Cannot submit for approval. {rule.label} {value} is already in submission REF, which ..."
-                    ),
-                    kind,
-                )
-        self.assertEqual(exception_type("Fayda ID 1 is already registered as DA-1."), "DUPLICATE_IDENTITY")
-        self.assertEqual(exception_type("Fayda ID 1 is already in submission REF, which is waiting"), "DUPLICATE_IDENTITY")
-
-    def test_a_number_in_the_wrong_format_is_not_a_duplicate(self):
-        reason = "Phone number: enter an Ethiopian phone number, for example 0911234567."
-        self.assertEqual(exception_type(reason), "INVALID_FIELD")
-
-    def test_the_exceptions_list_can_be_filtered_by_each_type(self):
-        for rule in cu.RULES:
-            self.assertIn(rule.exception_type, EXCEPTION_TYPES)
-
 
 class PlanConn:
     """Answers "how many values are shared" per (table, column)."""
@@ -626,17 +599,16 @@ def plan(catalog, shared=None):
 def catalog(tables, indexes=(), columns=("email", "mobile_number")):
     return {
         "columns": {t: dict.fromkeys(columns) for t in tables},
-        "indexes": {sm.FAYDA_INDEX, *indexes},
-        "triggers": set(),
+        "indexes": set(indexes),
     }
 
 
 class TestTheUniqueIndex(unittest.TestCase):
-    BOTH = [DA.register_table, STAFF.register_table]
+    BOTH = [OTHER.register_table, STAFF.register_table]
 
     def test_the_email_index_is_on_the_active_records_emails_without_regard_to_case(self):
-        ddl = sm.contact_index_ddl(EMAIL, DA)
-        self.assertIn('CREATE UNIQUE INDEX IF NOT EXISTS "ux_g2p_register_das_email_active"', ddl)
+        ddl = sm.contact_index_ddl(EMAIL, OTHER)
+        self.assertIn('CREATE UNIQUE INDEX IF NOT EXISTS "ux_g2p_register_others_email_active"', ddl)
         self.assertIn('((lower(btrim("email"))))', ddl)
         self.assertIn("WHERE record_status = 'ACTIVE' AND \"email\" IS NOT NULL AND lower(btrim(\"email\")) <> ''", ddl)
 
@@ -649,7 +621,7 @@ class TestTheUniqueIndex(unittest.TestCase):
 
     def test_the_index_names_are_the_ones_the_email_rule_had(self):
         # An environment that already has the email index is not given a second one.
-        self.assertEqual(EMAIL.index(DA), "ux_g2p_register_das_email_active")
+        self.assertEqual(EMAIL.index(OTHER), "ux_g2p_register_others_email_active")
         self.assertEqual(EMAIL.index(STAFF), "ux_g2p_register_staffs_email_active")
 
     def test_each_register_gets_an_index_for_each_rule(self):
@@ -657,9 +629,9 @@ class TestTheUniqueIndex(unittest.TestCase):
         self.assertEqual(
             statements,
             [
-                sm.contact_index_ddl(EMAIL, DA),
+                sm.contact_index_ddl(EMAIL, OTHER),
                 sm.contact_index_ddl(EMAIL, STAFF),
-                sm.contact_index_ddl(PHONE, DA),
+                sm.contact_index_ddl(PHONE, OTHER),
                 sm.contact_index_ddl(PHONE, STAFF),
             ],
         )
@@ -670,40 +642,40 @@ class TestTheUniqueIndex(unittest.TestCase):
         self.assertEqual(statements, [])
 
     def test_an_environment_with_the_email_indexes_gets_the_phone_ones(self):
-        statements, _ = plan(catalog(self.BOTH, indexes=[EMAIL.index(DA), EMAIL.index(STAFF)]))
-        self.assertEqual(statements, [sm.contact_index_ddl(PHONE, DA), sm.contact_index_ddl(PHONE, STAFF)])
+        statements, _ = plan(catalog(self.BOTH, indexes=[EMAIL.index(OTHER), EMAIL.index(STAFF)]))
+        self.assertEqual(statements, [sm.contact_index_ddl(PHONE, OTHER), sm.contact_index_ddl(PHONE, STAFF)])
 
     def test_a_register_whose_table_does_not_exist_is_left_alone(self):
-        statements, _ = plan(catalog([DA.register_table]))
-        self.assertEqual(statements, [sm.contact_index_ddl(EMAIL, DA), sm.contact_index_ddl(PHONE, DA)])
+        statements, _ = plan(catalog([OTHER.register_table]))
+        self.assertEqual(statements, [sm.contact_index_ddl(EMAIL, OTHER), sm.contact_index_ddl(PHONE, OTHER)])
 
     def test_a_table_without_the_column_is_left_alone(self):
         statements, _ = plan(catalog(self.BOTH, columns=("email",)))
-        self.assertEqual(statements, [sm.contact_index_ddl(EMAIL, DA), sm.contact_index_ddl(EMAIL, STAFF)])
+        self.assertEqual(statements, [sm.contact_index_ddl(EMAIL, OTHER), sm.contact_index_ddl(EMAIL, STAFF)])
 
     def test_shared_emails_leave_the_index_out_and_do_not_stop_startup(self):
         with self.assertLogs(sm._logger, "WARNING") as logs:
-            statements, _ = plan(catalog(self.BOTH), shared={(DA.register_table, "email"): 3})
+            statements, _ = plan(catalog(self.BOTH), shared={(OTHER.register_table, "email"): 3})
         self.assertEqual(
             statements,
-            [sm.contact_index_ddl(EMAIL, STAFF), sm.contact_index_ddl(PHONE, DA), sm.contact_index_ddl(PHONE, STAFF)],
+            [sm.contact_index_ddl(EMAIL, STAFF), sm.contact_index_ddl(PHONE, OTHER), sm.contact_index_ddl(PHONE, STAFF)],
         )
         self.assertEqual(len(logs.output), 1)
-        self.assertIn("ux_g2p_register_das_email_active: 3 emails are shared", logs.output[0])
+        self.assertIn("ux_g2p_register_others_email_active: 3 emails are shared", logs.output[0])
         self.assertNotIn("@", logs.output[0])  # the emails themselves are not logged
 
     def test_shared_phone_numbers_leave_the_index_out_and_do_not_stop_startup(self):
         with self.assertLogs(sm._logger, "WARNING") as logs:
-            statements, conn = plan(catalog(self.BOTH), shared={(DA.register_table, "mobile_number"): 7})
+            statements, conn = plan(catalog(self.BOTH), shared={(OTHER.register_table, "mobile_number"): 7})
         self.assertEqual(
             statements,
-            [sm.contact_index_ddl(EMAIL, DA), sm.contact_index_ddl(EMAIL, STAFF), sm.contact_index_ddl(PHONE, STAFF)],
+            [sm.contact_index_ddl(EMAIL, OTHER), sm.contact_index_ddl(EMAIL, STAFF), sm.contact_index_ddl(PHONE, STAFF)],
         )
         self.assertEqual(len(logs.output), 1)
-        self.assertIn("ux_g2p_register_das_mobile_number_active: 7 phone numbers are shared", logs.output[0])
+        self.assertIn("ux_g2p_register_others_mobile_number_active: 7 phone numbers are shared", logs.output[0])
         self.assertNotRegex(logs.output[0], r"[0-9]{9}")  # the numbers themselves are not logged
         # counted by the number as it is compared, among the rows that hold one
-        counted = next(sql for sql in conn.asked if '"g2p_register_das"' in sql and '"mobile_number"' in sql)
+        counted = next(sql for sql in conn.asked if '"g2p_register_others"' in sql and '"mobile_number"' in sql)
         key = PHONE.key_of('"mobile_number"')
         self.assertIn(f"WHERE {PHONE.held_sql} GROUP BY {key} HAVING COUNT(*) > 1", counted)
 

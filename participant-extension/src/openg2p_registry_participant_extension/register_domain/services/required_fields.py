@@ -1,4 +1,4 @@
-"""Required fields of the DA form, read from the register metadata.
+"""Required fields of a register's form, read from the register metadata.
 
 The section UI schemas (g2p_register_sections.section_ui_schema) say which
 widgets are required (widget-required) and what they are called
@@ -53,7 +53,6 @@ import json
 import time
 from typing import Any
 
-DA_REGISTER_ID = "6f1c2d8e-4a7b-4c3e-9d2f-8b5a1e7c3f90"
 _CACHE_SECONDS = 300
 
 
@@ -463,7 +462,7 @@ def set_sections_for_tests(register_id: str, sections: list[tuple[str, Any, bool
         _cache[register_id] = (float("inf"), list(sections))
 
 
-async def load_sections(register_id: str = DA_REGISTER_ID) -> list[tuple[str, Any, bool]]:
+async def load_sections(register_id: str) -> list[tuple[str, Any, bool]]:
     """(name, ui schema, is_list) for every section of a register, from the DB."""
     hit = _cache.get(register_id)
     if hit and hit[0] > time.monotonic():
@@ -482,7 +481,7 @@ async def load_sections(register_id: str = DA_REGISTER_ID) -> list[tuple[str, An
     return sections
 
 
-def load_sections_sync(session: Any, register_id: str = DA_REGISTER_ID) -> list[tuple[str, Any, bool]]:
+def load_sections_sync(session: Any, register_id: str) -> list[tuple[str, Any, bool]]:
     """load_sections for the synchronous enrichers, which get a plain Session."""
     hit = _cache.get(register_id)
     if hit and hit[0] > time.monotonic():

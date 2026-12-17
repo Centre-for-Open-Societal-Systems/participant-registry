@@ -131,7 +131,7 @@ class PlanConn:
 
 
 def plan(tables, indexes=(), duplicates=None):
-    catalog = {"columns": {t: {"foundational_id": None} for t in tables}, "indexes": set(indexes), "triggers": set()}
+    catalog = {"columns": {t: {"foundational_id": None} for t in tables}, "indexes": set(indexes)}
     with mock.patch.object(sm, "read_catalog", mock.AsyncMock(return_value=catalog)), mock.patch.object(
         sm, "pending_ddl", return_value=[]
     ):
@@ -140,16 +140,18 @@ def plan(tables, indexes=(), duplicates=None):
 
 class TheUniqueIndexTests(unittest.TestCase):
     STAFF_TABLE, STAFF_INDEX = "g2p_register_staffs", "ux_g2p_register_staffs_foundational_id_active"
+    # A second register of people, made up, so that one table's state is shown not to touch another's.
+    OTHER_TABLE, OTHER_INDEX = "g2p_register_others", "ux_g2p_register_others_foundational_id_active"
 
     def setUp(self):
         saved = dict(sm.FAYDA_UNIQUE)
         self.addCleanup(lambda: (sm.FAYDA_UNIQUE.clear(), sm.FAYDA_UNIQUE.update(saved)))
 
-    def test_the_da_register_is_guarded_from_the_start_and_staff_once_the_app_names_it(self):
-        self.assertEqual(sm.FAYDA_UNIQUE, {"g2p_register_das": sm.FAYDA_INDEX})
+    def test_a_register_is_guarded_once_the_app_names_it(self):
+        self.assertEqual(sm.FAYDA_UNIQUE, {})
         sm.unique_fayda_on(self.STAFF_TABLE)
         sm.unique_fayda_on(self.STAFF_TABLE)  # twice changes nothing
-        self.assertEqual(sm.FAYDA_UNIQUE, {"g2p_register_das": sm.FAYDA_INDEX, self.STAFF_TABLE: self.STAFF_INDEX})
+        self.assertEqual(sm.FAYDA_UNIQUE, {self.STAFF_TABLE: self.STAFF_INDEX})
 
     def test_the_app_names_the_staff_table_before_the_startup_step(self):
         from openg2p_registry_participant_extension import app
@@ -158,23 +160,26 @@ class TheUniqueIndexTests(unittest.TestCase):
         self.assertLess(source.index("unique_fayda_on(G2PRegisterStaff.__tablename__)"), source.index("await migrate(dbengine.get())"))
 
     def test_each_table_gets_its_index_on_active_records(self):
+        sm.unique_fayda_on(self.OTHER_TABLE)
         sm.unique_fayda_on(self.STAFF_TABLE)
-        statements = plan(["g2p_register_das", self.STAFF_TABLE])
+        statements = plan([self.OTHER_TABLE, self.STAFF_TABLE])
         self.assertEqual(len(statements), 2)
         self.assertIn(f'CREATE UNIQUE INDEX IF NOT EXISTS "{self.STAFF_INDEX}" ON "public"."{self.STAFF_TABLE}"', statements[1])
         self.assertIn("WHERE record_status = 'ACTIVE' AND foundational_id IS NOT NULL", statements[1])
 
     def test_an_index_that_exists_is_not_planned_again_and_a_missing_table_is_left_alone(self):
+        sm.unique_fayda_on(self.OTHER_TABLE)
         sm.unique_fayda_on(self.STAFF_TABLE)
-        self.assertEqual(plan(["g2p_register_das", self.STAFF_TABLE], indexes=[sm.FAYDA_INDEX, self.STAFF_INDEX]), [])
-        self.assertEqual(len(plan(["g2p_register_das"])), 1)
+        self.assertEqual(plan([self.OTHER_TABLE, self.STAFF_TABLE], indexes=[self.OTHER_INDEX, self.STAFF_INDEX]), [])
+        self.assertEqual(len(plan([self.OTHER_TABLE])), 1)
 
     def test_duplicates_leave_the_index_out_and_do_not_stop_startup(self):
+        sm.unique_fayda_on(self.OTHER_TABLE)
         sm.unique_fayda_on(self.STAFF_TABLE)
         with self.assertLogs(sm._logger, "WARNING") as logs:
-            statements = plan(["g2p_register_das", self.STAFF_TABLE], duplicates={self.STAFF_TABLE: ["3234567890140001"]})
+            statements = plan([self.OTHER_TABLE, self.STAFF_TABLE], duplicates={self.STAFF_TABLE: ["3234567890140001"]})
         self.assertEqual(len(statements), 1)
-        self.assertIn("g2p_register_das", statements[0])
+        self.assertIn(self.OTHER_TABLE, statements[0])
         self.assertIn(f"Not adding the unique Fayda ID index on {self.STAFF_TABLE}", logs.output[0])
 
 

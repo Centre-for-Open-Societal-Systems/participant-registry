@@ -1,13 +1,11 @@
--- Labels for the DA register. Runs after registry_languages.sql (zz_ prefix),
--- which still carries the farmer registry's wording (e.g. "Farmer ID").
+-- Labels for the registry's fields and pages. Runs after registry_languages.sql
+-- (zz_ prefix), which still carries the farmer registry's wording (e.g. "Farmer ID").
 
 UPDATE "public"."registry_languages"
 SET "domain_translation" = (
     COALESCE("domain_translation"::jsonb, '{}'::jsonb)
     || jsonb_build_object(
-        'da', 'Development Agents',
-        'da_details', 'DA Details',
-        'functional_record_id', 'DA-ID',
+        'functional_record_id', 'ID',
         'foundational_id', 'Fayda ID',
         'prefix', 'Salutation',
         'first_name', 'Name',
@@ -22,7 +20,6 @@ SET "domain_translation" = (
         'alternate_number', 'Alternate Number',
         'email', 'Email',
         'education_level', 'Education Level',
-        'specialisation', 'Specialisation',
         'position', 'Position',
         'joined_date', 'Joining Date',
         'source', 'Source',
@@ -38,7 +35,7 @@ UPDATE "public"."registry_languages"
 SET "core_translation" = (
     COALESCE("core_translation"::jsonb, '{}'::jsonb)
     || jsonb_build_object(
-        'id', 'DA-ID',
+        'id', 'ID',
         'form_submissions', 'Intake Form',
         'register_form_submissions', '{subject} - Intake Form',
         'register_form_submission', '{subject} - Intake Form',

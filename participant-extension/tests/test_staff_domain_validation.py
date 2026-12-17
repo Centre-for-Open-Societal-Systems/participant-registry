@@ -12,10 +12,7 @@ from unittest import mock
 from openg2p_registry_core.errors import G2PRegistryException
 from openg2p_registry_participant_extension.register_domain.services import g2p_register_domain_service_staff as staff
 from openg2p_registry_participant_extension.register_domain.services import required_fields
-from openg2p_registry_participant_extension.register_domain.services import validation_rules as da_rules
-from openg2p_registry_participant_extension.register_domain.services.g2p_register_domain_service_da import (
-    G2PRegisterDomainServiceDA,
-)
+from openg2p_registry_participant_extension.register_domain.services import validation_rules as shared_rules
 
 Service = staff.G2PRegisterDomainServiceStaff
 REG = staff.STAFF_REGISTER_ID
@@ -258,25 +255,13 @@ class RecordNameTests(unittest.TestCase):
 
 
 class StandsOnItsOwnTests(unittest.TestCase):
-    """A rule changed for one register does not change for the other."""
+    """The Staff register's rules are its own: a change to the shared rules
+    (validation_rules.py) does not reach them."""
 
-    def test_the_service_is_not_a_da_service(self):
-        # The platform hands out the first registered instance of a class or of a
-        # subclass, so a Staff service that subclassed DA's could be given as DA's.
-        self.assertFalse(issubclass(Service, G2PRegisterDomainServiceDA))
-        self.assertFalse(issubclass(G2PRegisterDomainServiceDA, Service))
-
-    def test_a_changed_da_rule_does_not_reach_staff(self):
-        with mock.patch.object(da_rules, "FAYDA_FAN_PATTERN", r"^[0-9]{12}$"), mock.patch.object(da_rules, "NAME_MAX_LENGTH", 5):
+    def test_a_changed_shared_rule_does_not_reach_staff(self):
+        with mock.patch.object(shared_rules, "FAYDA_FAN_PATTERN", r"^[0-9]{12}$"), mock.patch.object(shared_rules, "NAME_MAX_LENGTH", 5):
             record = validate({"first_name": "Abebebebe", "foundational_id": "3234567890140001"})
         self.assertEqual(record["foundational_id"], "3234567890140001")
-
-    def test_a_changed_staff_rule_does_not_reach_da(self):
-        with mock.patch.object(staff, "NAME_MAX_LENGTH", 5):
-            refused(self, {"first_name": "Abebebebe"}, "Name: use 5 characters or fewer (this one has 9).")
-            record = {"first_name": "Abebebebe"}
-            G2PRegisterDomainServiceDA._validate_names(record)
-        self.assertEqual(record["first_name"], "Abebebebe")
 
 
 class TablesTests(unittest.TestCase):
@@ -291,7 +276,7 @@ class TablesTests(unittest.TestCase):
         self.assertEqual(self.models.G2PRegisterHistoryStaff.__tablename__, "g2p_register_history_staffs")
         self.assertEqual(self.models.G2PIntakeFormStaff.__tablename__, "g2p_intake_form_staffs")
 
-    def test_the_tables_hold_the_staff_fields_and_not_the_da_ones(self):
+    def test_the_tables_hold_the_staff_fields(self):
         for model in (self.models.G2PRegisterStaff, self.models.G2PRegisterHistoryStaff, self.models.G2PIntakeFormStaff):
             columns = set(model.__table__.columns.keys())
             with self.subTest(model=model.__name__):
@@ -299,27 +284,22 @@ class TablesTests(unittest.TestCase):
                                       "birth_month_ec", "birth_year_ec", "region_code", "kebele_code", "source"}, columns)
                 self.assertFalse({"specialisation", "passout_year", "upstream_reference", "upstream_approved_by"} & columns)
 
-    def test_the_da_tables_did_not_get_the_department(self):
-        self.assertNotIn("department", self.models.G2PRegisterDA.__table__.columns.keys())
-        self.assertIn("specialisation", self.models.G2PRegisterDA.__table__.columns.keys())
-
     def test_the_api_schemas_carry_the_department(self):
         for schema in (self.schemas.G2PRegisterSchemaStaff, self.schemas.G2PRegisterHistorySchemaStaff, self.schemas.G2PIntakeFormSchemaStaff):
             with self.subTest(schema=schema.__name__):
                 self.assertIn("department", schema.model_fields)
                 self.assertIn("address_line_1", schema.model_fields)
                 self.assertNotIn("specialisation", schema.model_fields)
-        self.assertNotIn("department", self.schemas.G2PRegisterSchemaDA.model_fields)
 
 
 class StaffIdTests(unittest.TestCase):
-    def test_a_staff_id_starts_with_staff_and_a_da_id_with_da(self):
+    def test_a_staff_id_starts_with_staff(self):
         from openg2p_registry_participant_extension.register_domain.id_generator.g2p_id_generator_service import G2PIdGeneratorService
 
         service = G2PIdGeneratorService.__new__(G2PIdGeneratorService)
         self.assertEqual(service.generate_prefix_suffix(None, "Staff").prefix, "STAFF-")
         self.assertEqual(service.generate_prefix_suffix(None, "Staff").suffix, "")
-        self.assertEqual(service.generate_prefix_suffix(None, "DA").prefix, "DA-")
+        self.assertEqual(service.generate_prefix_suffix(None, "DA").prefix, "DEFAULT-")
 
 
 class HomeAddressFormTests(unittest.TestCase):

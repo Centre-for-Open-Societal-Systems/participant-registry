@@ -1,16 +1,7 @@
--- Label casing: sentence case for everything staff read that OAN metadata defines.
--- Labels, section and tab titles, table headings, messages and dropdown filter
--- labels use sentence case; acronyms and proper nouns (ID, FAN, FIN, Fayda,
--- Kebele, Woreda, ODK, DA) keep their case, and raw codes are not shown as
--- labels. Only display text changes: translation keys, ids, codes and
--- mnemonics are untouched.
---
--- Every statement is an explicit-id UPDATE (or a merge of named translation
--- keys), so it is idempotent and a plain upgrade applies it to databases that
--- already hold the older text. It sorts after the older seed files of this
--- package, so it also wins on a fresh install.
+-- Readable labels for the registry's field and code names, by language.
+-- Display text only; ids, codes and mnemonics are untouched. Every statement
+-- merges named translation keys, so it is idempotent.
 
--- Display labels: domain translations (English)
 UPDATE "public"."registry_languages"
 SET "domain_translation" = (COALESCE("domain_translation"::jsonb, '{}'::jsonb) ||
 '{
@@ -58,8 +49,6 @@ SET "domain_translation" = (COALESCE("domain_translation"::jsonb, '{}'::jsonb) |
  "CROP_PRODUCTION": "Crop production",
  "CROP_SHARE": "Crop share",
  "current_land_use": "Current land use",
- "da_details": "DA details",
- "da": "Development agents",
  "data_collection_date": "Data collection date",
  "disability_severity": "Disability severity",
  "disability_type": "Disability type",
@@ -233,42 +222,6 @@ SET "domain_translation" = (COALESCE("domain_translation"::jsonb, '{}'::jsonb) |
  "year_of_acquisition": "Year of acquisition"
 }'::jsonb)::json
 WHERE "language_code" = 'en';
-
-UPDATE "public"."g2p_register_sections"
-SET "section_ui_schema" = replace(replace(section_ui_schema::text, '"panel-title": "DA Record"', '"panel-title": "DA record"'), '"section-title": "DA Record"', '"section-title": "DA record"')::jsonb
-WHERE "register_id" = '6f1c2d8e-4a7b-4c3e-9d2f-8b5a1e7c3f90' AND "section_id" = 'da_record_section_00';
-
-UPDATE "public"."g2p_register_sections"
-SET "section_ui_schema" = replace(replace(replace(section_ui_schema::text, '"widget-label": "Education Level"', '"widget-label": "Education level"'), '"widget-label": "Joining Date"', '"widget-label": "Joining date"'), '"section-title": "Education & Professional"', '"section-title": "Education & professional"')::jsonb
-WHERE "register_id" = '6f1c2d8e-4a7b-4c3e-9d2f-8b5a1e7c3f90' AND "section_id" = 'da_service_section_02';
-
-UPDATE "public"."g2p_register_sections"
-SET "section_ui_schema" = replace(replace(replace(replace(replace(replace(section_ui_schema::text, '"widget-label": "Father Name"', '"widget-label": "Father name"'), '"widget-label": "Grandfather Name"', '"widget-label": "Grandfather name"'), '"widget-label": "Marital Status"', '"widget-label": "Marital status"'), '"widget-label": "Month of Birth (EC)"', '"widget-label": "Month of birth (EC)"'), '"widget-label": "Year of Birth (EC)"', '"widget-label": "Year of birth (EC)"'), '"section-title": "Personal Details"', '"section-title": "Personal details"')::jsonb
-WHERE "register_id" = '6f1c2d8e-4a7b-4c3e-9d2f-8b5a1e7c3f90' AND "section_id" = 'da_identity_section_01';
-
-UPDATE "public"."g2p_register_sections"
-SET "section_ui_schema" = replace(replace(replace(replace(section_ui_schema::text, '"widget-label": "Phone Number"', '"widget-label": "Phone number"'), '"widget-label": "Telegram Number"', '"widget-label": "Telegram number"'), '"widget-label": "Alternate Number"', '"widget-label": "Alternate number"'), '"section-title": "Contact Details"', '"section-title": "Contact details"')::jsonb
-WHERE "register_id" = '6f1c2d8e-4a7b-4c3e-9d2f-8b5a1e7c3f90' AND "section_id" = 'da_contact_section_04';
-
-UPDATE "public"."g2p_register_sections"
-SET "section_ui_schema" = replace(replace(section_ui_schema::text, '"widget-label": "Region / Zone / Woreda / Kebele"', '"widget-label": "Region / zone / Woreda / Kebele"'), '"section-title": "Geographic Location"', '"section-title": "Geographic location"')::jsonb
-WHERE "register_id" = '6f1c2d8e-4a7b-4c3e-9d2f-8b5a1e7c3f90' AND "section_id" = 'da_location_section_03';
-
-UPDATE "public"."g2p_register_schemas"
-SET "search_result_schema" = replace("search_result_schema"::jsonb::text, '"display_label": "Phone Number"', '"display_label": "Phone number"')::json
-WHERE "register_id" = '6f1c2d8e-4a7b-4c3e-9d2f-8b5a1e7c3f90';
-
-UPDATE "public"."g2p_register_schemas"
-SET "filter_schema" = replace(replace(replace(replace("filter_schema"::jsonb::text, '"display_label": "Phone Number"', '"display_label": "Phone number"'), '"display_label": "Education Level"', '"display_label": "Education level"'), '"label": "Development Agent"', '"label": "Development agent"'), '"display_label": "Record Status"', '"display_label": "Record status"')::json
-WHERE "register_id" = '6f1c2d8e-4a7b-4c3e-9d2f-8b5a1e7c3f90';
-
-UPDATE "public"."g2p_register_definitions"
-SET "register_subject" = 'Development agents'
-WHERE "register_id" = '6f1c2d8e-4a7b-4c3e-9d2f-8b5a1e7c3f90';
-
-UPDATE "public"."g2p_intake_form_definitions"
-SET "form_description" = 'DA registration'
-WHERE "form_id" = '6f1c2d8e-4a7b-4c3e-9d2f-8b5a1e7c3f91';
 
 UPDATE "public"."registry_languages"
 SET "core_translation" = (COALESCE("core_translation"::jsonb, '{}'::jsonb) ||
