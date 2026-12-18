@@ -105,8 +105,8 @@ registry:
   celeryWorker:
     enabled: true
     image: {repository: '${IMAGE[celery]}', tag: '${TAG}'}
-    # The Keycloak worker (keycloak_users.py) stays off: it still reads da-registry's DA tables,
-    # until it is rewritten for the bank staff register and the partner realm.
+    # Partner setup and the staff accounts (partner_setup.py, keycloak_users.py) stay off until the
+    # service accounts and the partner realm client exist (docs/partner-setup.md, docs/keycloak-users.md).
   celeryBeat:
     enabled: true
     image: {repository: '${IMAGE[celery]}', tag: '${TAG}'}

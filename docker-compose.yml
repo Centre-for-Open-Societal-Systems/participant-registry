@@ -172,6 +172,7 @@ services:
       KEYCLOAK_AWE_APPROVER_PASSWORD: ${KEYCLOAK_AWE_APPROVER_PASSWORD:-pass}
       KEYCLOAK_DA_SERVICES_CLIENT_SECRET: ${KEYCLOAK_DA_SERVICES_CLIENT_SECRET:-dev-da-services-secret}
       KEYCLOAK_DA_TEST_PASSWORD: ${KEYCLOAK_DA_TEST_PASSWORD:-pass}
+      KEYCLOAK_PARTNER_USERS_CLIENT_SECRET: ${KEYCLOAK_PARTNER_USERS_CLIENT_SECRET:-dev-partner-users-secret}
       IAM_STAFF_PORT: ${IAM_STAFF_PORT:-8120}
       DA_REGISTRY_UI_PORT: ${DA_REGISTRY_UI_PORT:-3101}
       AWE_UI_PORT: ${AWE_UI_PORT:-8131}
@@ -564,6 +565,110 @@ services:
       - "${DA_REGISTRY_PARTNER_API_PORT:-8106}:8000"
     restart: unless-stopped
 
+  # ---------------------------------------------- partner setup (Commons) --
+  # Partner Management and the Consent Manager, built from their repositories at
+  # pinned commits (the images on the clusters are in a private registry). The
+  # celery worker sets up each approved organisation in both (partner_setup.py).
+  # Only their admin APIs run here: no UIs, no key API, no Kafka, no AWE.
+  partner-db-init:
+    image: postgres:16
+    container_name: participant-registry-partner-db-init
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - ./docker/local-dev/postgres-init:/init:ro
+    command: ["psql", "-h", "postgres", "-U", "${POSTGRES_SUPERUSER:-postgres}", "-d", "postgres", "-v", "ON_ERROR_STOP=1",
+              "-f", "/init/00-participant-registry-databases.sql"]
+    restart: "no"
+
+  partner-management-api:
+    build:
+      # Centre-for-Open-Societal-Systems/partner-management, develop on 17 Dec 2026.
+      context: https://github.com/Centre-for-Open-Societal-Systems/partner-management.git#4d8b4f786042c6ee3086589603db952784a6c525
+      dockerfile: docker/staff-portal-api/Dockerfile
+      args:
+        FASTAPI_COMMON_REF: "1.2"
+    image: participant-registry-local/partner-management-api:dev
+    platform: linux/amd64
+    container_name: participant-registry-partner-management-api
+    depends_on:
+      partner-db-init:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+    environment:
+      PARTNER_MANAGER_DB_HOSTNAME: postgres
+      PARTNER_MANAGER_DB_PORT: "5432"
+      PARTNER_MANAGER_DB_USERNAME: ${POSTGRES_SUPERUSER:-postgres}
+      PARTNER_MANAGER_DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      PARTNER_MANAGER_DB_DBNAME: partner_management_db
+      PARTNER_MANAGER_AUTH_ENABLED: "true"
+      # Tokens name the browser-facing Keycloak address (KC_HOSTNAME); keys come from inside.
+      PARTNER_MANAGER_AUTH_DEFAULT_ISSUERS: '["http://localhost:${KEYCLOAK_PORT:-8090}/realms/staff"]'
+      PARTNER_MANAGER_AUTH_DEFAULT_JWKS_URLS: '["http://keycloak:8080/realms/staff/protocol/openid-connect/certs"]'
+      PARTNER_MANAGER_AUTH_DEFAULT_AUDIENCES: '[]'
+      PARTNER_MANAGER_AUTH_ADMIN_ROLE: partner_manager
+      PARTNER_MANAGER_NO_OF_WORKERS: "1"
+    ports:
+      - "${PARTNER_MANAGEMENT_PORT:-8151}:8000"
+    restart: unless-stopped
+
+  # Built only, as the base of consent-manager-api below.
+  consent-manager-api-source:
+    build:
+      # Centre-for-Open-Societal-Systems/consent-management, main on 29 Sep 2026: the
+      # source of the images New Dev and staging run.
+      context: https://github.com/Centre-for-Open-Societal-Systems/consent-management.git#b6d5e45e66d9e8e2b9eec496bf49304bdba18cd2
+      dockerfile: docker/consent-manager-api/Dockerfile
+      args:
+        # Its own compose file builds with the framework's develop (it needs
+        # openg2p_fastapi_common.utils.crypto, which 1.2.0 lacks): develop as of
+        # that commit, 9 Sep 2026.
+        FASTAPI_COMMON_REF: 9cf451311e0df2e4efed93531788120a5eeec60d
+    image: participant-registry-local/consent-manager-api-source:dev
+    platform: linux/amd64
+    profiles: ["build-only"]
+
+  consent-manager-api:
+    build:
+      # Built today, the source gets SQLAlchemy 2.1, which no longer brings greenlet,
+      # and the Consent Manager's async database code does not start without it.
+      context: .
+      additional_contexts:
+        source: service:consent-manager-api-source
+      dockerfile_inline: |
+        FROM source
+        RUN pip install --no-cache-dir "greenlet>=3"
+    image: participant-registry-local/consent-manager-api:dev
+    platform: linux/amd64
+    container_name: participant-registry-consent-manager-api
+    depends_on:
+      partner-db-init:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+    environment:
+      CONSENT_MANAGER_DB_DRIVER: postgresql+asyncpg
+      CONSENT_MANAGER_DB_HOSTNAME: postgres
+      CONSENT_MANAGER_DB_PORT: "5432"
+      CONSENT_MANAGER_DB_USERNAME: ${POSTGRES_SUPERUSER:-postgres}
+      CONSENT_MANAGER_DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      CONSENT_MANAGER_DB_DBNAME: consent_manager_db
+      CONSENT_MANAGER_AUTH_ENABLED: "true"
+      CONSENT_MANAGER_AUTH_ISSUER: http://localhost:${KEYCLOAK_PORT:-8090}/realms/staff
+      CONSENT_MANAGER_AUTH_JWKS_URL: http://keycloak:8080/realms/staff/protocol/openid-connect/certs
+      CONSENT_MANAGER_AUTH_ADMIN_ROLE: CONSENT_MANAGER_ADMIN
+      CONSENT_MANAGER_AWE_ENABLED: "false"
+      CONSENT_MANAGER_KAFKA_ENABLED: "false"
+      CONSENT_MANAGER_PARTNER_MGMT_API_URL: http://partner-management-api:8000
+      CONSENT_MANAGER_NO_OF_WORKERS: "1"
+    ports:
+      - "${CONSENT_MANAGER_PORT:-8152}:8000"
+    restart: unless-stopped
+
   participant-registry-celery-worker:
     build:
       context: .
@@ -599,15 +704,30 @@ services:
       REGISTRY_CELERY_WORKERS_MASTER_DATA_TOKEN_URL: http://keycloak:8080/realms/staff/protocol/openid-connect/token
       REGISTRY_CELERY_WORKERS_MASTER_DATA_CLIENT_ID: participant-registry-backend
       REGISTRY_CELERY_WORKERS_MASTER_DATA_CLIENT_SECRET: ${KEYCLOAK_DA_BACKEND_CLIENT_SECRET:-dev-da-backend-secret}
-      # A Keycloak account for each person in the register, made by the worker
-      # with the client above (participant-extension keycloak_users.py). Keycloak mails
-      # each new account a link to set its own password; locally the mail goes
-      # to the mail catcher (mailpit, http://localhost:8025) and nowhere else.
-      # Off: the worker still reads da-registry's DA tables, until it is rewritten
-      # for the Staff register and the partner realm.
-      DA_KEYCLOAK_USERS_ENABLED: ${DA_KEYCLOAK_USERS_ENABLED:-false}
-      DA_KEYCLOAK_ROLES: ${DA_KEYCLOAK_ROLES:-}
-      DA_KEYCLOAK_RETRY_SECONDS: ${DA_KEYCLOAK_RETRY_SECONDS:-120}
+      # An approved organisation is set up as a partner in Partner Management and
+      # the Consent Manager, and gets its partner_id (participant-extension
+      # partner_setup.py), with the client above: it holds partner_manager and
+      # CONSENT_MANAGER_ADMIN in the staff realm (keycloak-init.sh). A bank has one
+      # Consent Manager binding, to the aggregation layer (the Consent Manager allows
+      # one per partner); its policy is A2C's on dev for now (decided 18 Dec 2026):
+      # A2C's purposes, the farmer, livestock and crop registries' scopes as scope ids
+      # <registryCode>.<block> (oan-helm commons-services aggregation catalog), and a
+      # one-time code.
+      PARTNER_SETUP_ENABLED: ${PARTNER_SETUP_ENABLED:-true}
+      PARTNER_SETUP_PM_URL: http://partner-management-api:8000
+      PARTNER_SETUP_CM_URL: http://consent-manager-api:8000
+      PARTNER_SETUP_RETRY_SECONDS: ${PARTNER_SETUP_RETRY_SECONDS:-120}
+      PARTNER_SETUP_CM_BINDING: '{"controller_id":"aggregation_layer","allowed_purposes":["loan_origination","subsidy_verification","credit-assessment"],"allowed_data_scopes":["FARMER_REGISTRY.farmer_personal_details","FARMER_REGISTRY.family_details","FARMER_REGISTRY.farm_details","LIVESTOCK_REGISTRY.livestock_details","LIVESTOCK_REGISTRY.animal_details","LIVESTOCK_REGISTRY.health_event_details","LIVESTOCK_REGISTRY.vaccination_details","LIVESTOCK_REGISTRY.vital_event_details","LIVESTOCK_REGISTRY.breeding_details","CROPSOWN_REGISTRY.crop_sown_details","CROPSOWN_REGISTRY.farm_details","CROPSOWN_REGISTRY.crop_production_details","CROPSOWN_REGISTRY.infestation_details","CROPSOWN_REGISTRY.cluster_details"],"required_auth_method":"otp"}'
+      # A Keycloak account in the partner realm for each staff member of a set-up
+      # organisation (participant-extension keycloak_users.py), made with the
+      # partner realm's participant-registry-users client. Keycloak mails each
+      # new account a link to set its own password; locally the mail goes to the
+      # mail catcher (mailpit, http://localhost:8025) and nowhere else.
+      STAFF_KEYCLOAK_USERS_ENABLED: ${STAFF_KEYCLOAK_USERS_ENABLED:-true}
+      STAFF_KEYCLOAK_TOKEN_URL: http://keycloak:8080/realms/partner/protocol/openid-connect/token
+      STAFF_KEYCLOAK_CLIENT_ID: participant-registry-users
+      STAFF_KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_PARTNER_USERS_CLIENT_SECRET:-dev-partner-users-secret}
+      STAFF_KEYCLOAK_RETRY_SECONDS: ${STAFF_KEYCLOAK_RETRY_SECONDS:-120}
       # Imports are approved through AWE (two-level) with the service token, so this
       # process needs the same AWE settings as the staff API.
       REGISTRY_CELERY_WORKERS_AWE_ENABLED: "true"

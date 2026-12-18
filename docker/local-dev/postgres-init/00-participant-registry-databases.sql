@@ -26,3 +26,12 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 -- AWE builds a trigram index on approval_task.search_text at startup.
 \c awe
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+-- Partner Management and the Consent Manager, where an approved organisation is
+-- set up as a partner (participant-extension partner_setup.py). Also run on an
+-- existing volume by the partner-db-init service of docker-compose.yml.
+SELECT 'CREATE DATABASE partner_management_db OWNER postgres'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'partner_management_db')\gexec
+
+SELECT 'CREATE DATABASE consent_manager_db OWNER postgres'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'consent_manager_db')\gexec

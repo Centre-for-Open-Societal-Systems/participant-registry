@@ -24,29 +24,31 @@ if "openg2p_registry_celery_worker" in _sys.modules:
         G2PRegisterDomainFactory()
         install_da_intake_guard()
 
-    # A Keycloak account for each person in the register (keycloak_users.py):
-    # after the platform's task that gives a record its DA-ID, and again on a
-    # timer for what failed. Off unless DA_KEYCLOAK_USERS_ENABLED is "true".
+    # After the platform's task that gives a record its ID, in this order:
+    # a first Bank Admin entered with the bank gets the bank's ORG- ID
+    # (organisation_link.py); an approved organisation is set up as a partner
+    # and gets its partner_id (partner_setup.py); each staff member of a set-up
+    # organisation gets their Keycloak account (keycloak_users.py). Partner
+    # setup and the accounts also run on a timer, for what failed. Each is off
+    # unless switched on (PARTNER_SETUP_ENABLED, STAFF_KEYCLOAK_USERS_ENABLED).
     from celery.signals import task_postrun as _task_postrun
     from celery.signals import worker_ready as _worker_ready
 
     @_task_postrun.connect(weak=False)
-    def _organisation_link_after_task(sender=None, **_kwargs):
-        # A first Bank Admin entered with the bank gets the bank's ORG- ID once it has one (organisation_link.py).
-        from . import organisation_link
+    def _after_id_task(sender=None, **_kwargs):
+        from . import keycloak_users, organisation_link, partner_setup
 
-        if getattr(sender, "name", "") in organisation_link.TRIGGER_TASKS:
+        name = getattr(sender, "name", "")
+        if name in organisation_link.TRIGGER_TASKS:
             organisation_link.run_quietly()
-
-    @_task_postrun.connect(weak=False)
-    def _da_keycloak_users_after_task(sender=None, **_kwargs):
-        from . import keycloak_users
-
-        if getattr(sender, "name", "") in keycloak_users.TRIGGER_TASKS:
+        if name in partner_setup.TRIGGER_TASKS:
+            partner_setup.run_quietly()
+        if name in keycloak_users.TRIGGER_TASKS:
             keycloak_users.run_quietly()
 
     @_worker_ready.connect(weak=False)
-    def _da_keycloak_users_retry_timer(**_kwargs):
-        from . import keycloak_users
+    def _retry_timers(**_kwargs):
+        from . import keycloak_users, partner_setup
 
+        partner_setup.start_retry_timer()
         keycloak_users.start_retry_timer()

@@ -23,8 +23,8 @@ promoted: [release](docs/release.md). What changed: [CHANGELOG.md](CHANGELOG.md)
 | Organisation register (`ORG-` IDs): form, rules, unique TIN, its own approval policies | Done; file import and DCI output (A2C's sync) to do |
 | Staff register reshaped for bank staff (`PS-` IDs): organisation, role, woreda by role, its own approval policies | Done; no registry stage for A2C's submissions, an organisation picker and a file import to do |
 | A bank's first Bank Admin entered and approved with the bank | Done |
-| Keycloak worker: `partner` realm, staff ID and `partner_id` | To do; `keycloak_users.py` still reads the DA tables and is off unless switched on |
-| Partner Management and Consent Manager entries when a bank is approved | To do |
+| Partner Management and Consent Manager entries when a bank is approved (`partner_setup.py`) | Done; tried locally, off on the clusters until the service account has the roles |
+| Keycloak worker: `partner` realm, staff ID and `partner_id`, role changes (`keycloak_users.py`) | Done; tried locally, off on the clusters until the partner realm client exists |
 | Staff API for A2C | To do |
 | Own AWE policies, sanity overlay, oan-helm chart and values, ECR, Jenkins | To do; the AWE seed still uses da-registry's policy ids and key |
 

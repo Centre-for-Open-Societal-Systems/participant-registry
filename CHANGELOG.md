@@ -8,6 +8,16 @@ Notable changes to the Participant Registry, newest first, in the format of
 
 ### Added
 
+- An approved organisation is set up as a partner (`partner_setup.py`): the worker files and approves it in Partner
+  Management under its `ORG-` ID, with a public key whose private half is not kept, binds it in the Consent Manager to
+  the aggregation layer with the policy in `PARTNER_SETUP_CM_BINDING` (one binding: the Consent Manager allows one
+  per partner, and the registries are named in the scope ids), and then writes the organisation's `partner_id`. An organisation that stops being active is disabled there, and enabled again when it is active again.
+- The Keycloak worker (`keycloak_users.py`) makes the accounts of bank staff in the `partner` realm: username the
+  staff ID, attributes `staff_id` and `partner_id`, roles by staff role (Bank Admin `PARTNER_ADMIN`, the others
+  `PARTNER_OPERATOR`, set by `STAFF_KEYCLOAK_ROLES`), only once the organisation has its `partner_id`. A changed role
+  is carried to the account. Its settings are `STAFF_KEYCLOAK_*` (were `DA_KEYCLOAK_*`).
+- Local stack: Partner Management and the Consent Manager (built from their repositories at pinned commits), their
+  databases, and a `partner` realm; partner setup and the staff accounts are on.
 - A bank's first Bank Admin is entered in the Organisation registration form and approved with the bank: the Staff
   register's master register is the Organisation register, so the platform links the admin to the organisation of
   the same submission, and the worker fills in the admin's `ORG-` ID once the bank has one (`organisation_link.py`).
