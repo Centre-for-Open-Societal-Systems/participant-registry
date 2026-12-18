@@ -699,7 +699,8 @@ services:
       context: .
       dockerfile: docker/db-seed/Dockerfile
       args:
-        OPENG2P_DATA_REF: ${OPENG2P_DATA_REF:-dc7e7bf69087b4684a3608fdd4bf98100aab77a8}
+        # The db-seed Dockerfile's own pin: the theme script it runs is not in older commits.
+        OPENG2P_DATA_REF: ${OPENG2P_DATA_REF_DB_SEED:-b0ab8efe91384688b037bfd3f411fd420d3da461}
     image: participant-registry-local/db-seed:dev
     container_name: participant-registry-db-seed
     depends_on:
