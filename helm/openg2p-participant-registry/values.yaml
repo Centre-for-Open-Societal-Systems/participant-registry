@@ -118,12 +118,23 @@ registry:
       COMMON_DB_HOSTNAME: commons-postgresql.commons.svc.cluster.local
       NOTIFICATION_ENABLED: 'false'
       NOTIFICATION_PROVIDER_URL: ''
-      # A Keycloak account for each person in the DA register, made by this
-      # worker (docs/keycloak-users.md). Off until the service account has the
-      # rights, the realm has the attribute and its email settings (Keycloak
-      # mails each new account a link to set its password); then set it to
-      # 'true' and add DA_KEYCLOAK_ROLES.
-      DA_KEYCLOAK_USERS_ENABLED: 'false'
+      # An approved organisation is set up as a partner in Partner Management and the
+      # Consent Manager (docs/partner-setup.md), with the service account above
+      # (MASTER_DATA client), which needs partner_manager and CONSENT_MANAGER_ADMIN.
+      # Off until it has them. One binding, to the aggregation layer, with A2C's
+      # policy on dev for now.
+      PARTNER_SETUP_ENABLED: 'false'
+      PARTNER_SETUP_PM_URL: http://commons-services-pm-staff-portal-api.commons.svc.cluster.local
+      PARTNER_SETUP_CM_URL: http://commons-services-cm-api.commons.svc.cluster.local
+      PARTNER_SETUP_CM_BINDING: '{"controller_id":"aggregation_layer","allowed_purposes":["loan_origination","subsidy_verification","credit-assessment"],"allowed_data_scopes":["FARMER_REGISTRY.farmer_personal_details","FARMER_REGISTRY.family_details","FARMER_REGISTRY.farm_details","LIVESTOCK_REGISTRY.livestock_details","LIVESTOCK_REGISTRY.animal_details","LIVESTOCK_REGISTRY.health_event_details","LIVESTOCK_REGISTRY.vaccination_details","LIVESTOCK_REGISTRY.vital_event_details","LIVESTOCK_REGISTRY.breeding_details","CROPSOWN_REGISTRY.crop_sown_details","CROPSOWN_REGISTRY.farm_details","CROPSOWN_REGISTRY.crop_production_details","CROPSOWN_REGISTRY.infestation_details","CROPSOWN_REGISTRY.cluster_details"],"required_auth_method":"otp"}'
+      # A Keycloak account in the partner realm for each staff member of a set-up
+      # organisation (docs/keycloak-users.md), with a client of that realm whose
+      # secret is STAFF_KEYCLOAK_CLIENT_SECRET. Off until the client exists with its
+      # rights, the realm has the staff_id and partner_id attributes and its email
+      # settings.
+      STAFF_KEYCLOAK_USERS_ENABLED: 'false'
+      STAFF_KEYCLOAK_TOKEN_URL: https://keycloak.development.oanstaging.com/realms/partner/protocol/openid-connect/token
+      STAFF_KEYCLOAK_CLIENT_ID: participant-registry-users
     envVarsFrom:
       REGISTRY_CELERY_WORKERS_MASTER_DATA_DB_PASSWORD:
         secretKeyRef:

@@ -1,4 +1,4 @@
-"""A Keycloak account for each person in the DA register (keycloak_users.py)."""
+"""A Keycloak account for each person in the Staff register (keycloak_users.py)."""
 
 import json
 import os
@@ -9,12 +9,12 @@ import httpx
 
 from openg2p_registry_participant_extension import keycloak_users as ku
 
-CFG = {"attribute": "da_record_id", "roles": {}, "batch": 25, "max_attempts": 10, "retry_seconds": 600}
+CFG = {"attribute": "staff_id", "roles": {}, "batch": 25, "max_attempts": 10, "retry_seconds": 600}
 INVITE = {**CFG, "invite_email": True, "invite_actions": ["UPDATE_PASSWORD"], "invite_link_seconds": 259200,
           "invite_client_id": "", "invite_redirect_uri": "", "token_url": "https://kc.example/token",
           "client_id": "registry", "client_secret": "s", "admin_url": "https://kc.example/admin/realms/staff"}
-RECORD = {"internal_record_id": "rec-1", "functional_record_id": "DA-1000000001", "first_name": " Almaz ",
-          "middle_name": "Kassa", "last_name": "Desta", "email": "Almaz.Kassa@Example.org", "position": "SUPERVISOR"}
+RECORD = {"internal_record_id": "rec-1", "functional_record_id": "PS-1000000001", "first_name": " Almaz ",
+          "middle_name": "Kassa", "last_name": "Desta", "email": "Almaz.Kassa@Example.org", "role": "BANK_ADMIN"}
 
 
 class Admin:
@@ -48,17 +48,18 @@ class Admin:
 
     def set_attribute(self, user, name, value):
         if self.keeps_attribute:
-            self.users[user["id"]] = {**self.users[user["id"]], "attributes": {name: [value]}}
+            held = dict(self.users[user["id"]].get("attributes") or {})
+            self.users[user["id"]] = {**self.users[user["id"]], "attributes": {**held, name: [value]}}
 
     def give_roles(self, user_id, roles):
         self.roles.append((user_id, roles))
 
 
 class UserTests(unittest.TestCase):
-    def test_the_username_is_the_da_id_and_the_attribute_the_records_own_id(self):
+    def test_the_username_and_the_attribute_are_the_staff_id(self):
         user = ku.user_representation(RECORD, CFG)
-        self.assertEqual(user["username"], "DA-1000000001")
-        self.assertEqual(user["attributes"], {"da_record_id": ["rec-1"]})
+        self.assertEqual(user["username"], "PS-1000000001")
+        self.assertEqual(user["attributes"], {"staff_id": ["PS-1000000001"]})
         self.assertEqual((user["firstName"], user["lastName"], user["email"]),
                          ("Almaz", "Kassa Desta", "almaz.kassa@example.org"))
         self.assertTrue(user["enabled"])
@@ -69,34 +70,34 @@ class UserTests(unittest.TestCase):
         self.assertNotIn("credentials", ku.user_representation(RECORD, INVITE))
 
     def test_the_old_shared_first_secret_setting_does_nothing(self):
-        env = {"DA_KEYCLOAK_INITIAL_PASSWORD": "one-for-everyone", "DA_KEYCLOAK_FORCE_PASSWORD_CHANGE": "false"}
+        env = {"STAFF_KEYCLOAK_INITIAL_PASSWORD": "one-for-everyone", "STAFF_KEYCLOAK_FORCE_PASSWORD_CHANGE": "false"}
         with mock.patch.dict(os.environ, env, clear=True):
             cfg = ku.settings()
         self.assertNotIn("credentials", ku.user_representation(RECORD, cfg))
         self.assertNotIn("one-for-everyone", repr(cfg))
         source = open(ku.__file__).read()
-        self.assertNotIn("DA_KEYCLOAK_INITIAL_PASSWORD", source)
-        self.assertNotIn("DA_KEYCLOAK_FORCE_PASSWORD_CHANGE", source)
+        self.assertNotIn("STAFF_KEYCLOAK_INITIAL_PASSWORD", source)
+        self.assertNotIn("STAFF_KEYCLOAK_FORCE_PASSWORD_CHANGE", source)
 
     def test_a_record_without_an_email_sends_none(self):
         self.assertNotIn("email", ku.user_representation({**RECORD, "email": None}, CFG))
 
 
 class RoleTests(unittest.TestCase):
-    MAPPING = {"*": ["da-services:User"], "SUPERVISOR": ["da-services:Supervisor", "offline_access"]}
+    MAPPING = {"*": ["a2c:User"], "BANK_ADMIN": ["a2c:Bank Admin", "PARTNER_ADMIN"]}
 
-    def test_a_position_gets_the_roles_of_everyone_and_its_own(self):
-        self.assertEqual(ku.roles_for("SUPERVISOR", self.MAPPING),
-                         [("da-services", "User"), ("da-services", "Supervisor"), (None, "offline_access")])
+    def test_a_role_gets_the_roles_of_everyone_and_its_own(self):
+        self.assertEqual(ku.roles_for("BANK_ADMIN", self.MAPPING),
+                         [("a2c", "User"), ("a2c", "Bank Admin"), (None, "PARTNER_ADMIN")])
 
-    def test_a_position_that_is_not_listed_gets_the_roles_of_everyone(self):
-        self.assertEqual(ku.roles_for("ADMIN", self.MAPPING), [("da-services", "User")])
+    def test_a_role_that_is_not_listed_gets_the_roles_of_everyone(self):
+        self.assertEqual(ku.roles_for("BANK_AGENT", self.MAPPING), [("a2c", "User")])
         self.assertEqual(ku.roles_for(None, {}), [])
 
     def test_a_setting_that_is_not_a_json_object_gives_no_roles(self):
-        with self.assertLogs("da-keycloak-users", level="ERROR"):
+        with self.assertLogs("staff-keycloak-users", level="ERROR"):
             self.assertEqual(ku.role_mapping("not json"), {})
-        with self.assertLogs("da-keycloak-users", level="ERROR"):
+        with self.assertLogs("staff-keycloak-users", level="ERROR"):
             self.assertEqual(ku.role_mapping('["a"]'), {})
         self.assertEqual(ku.role_mapping('{"*": ["a:b"], "X": "not a list"}'), {"*": ["a:b"]})
 
@@ -104,24 +105,24 @@ class RoleTests(unittest.TestCase):
 class EnsureUserTests(unittest.TestCase):
     def test_a_new_person_gets_an_account_with_their_roles(self):
         admin = Admin()
-        cfg = {**CFG, "roles": {"SUPERVISOR": ["da-services:Supervisor"]}}
+        cfg = {**CFG, "roles": {"BANK_ADMIN": ["a2c:Bank Admin"]}}
         user_id, status = ku.ensure_user(admin, RECORD, cfg)
         self.assertEqual(status, "CREATED")
-        self.assertEqual(admin.users[user_id]["attributes"], {"da_record_id": ["rec-1"]})
-        self.assertEqual(admin.roles, [(user_id, [("da-services", "Supervisor")])])
+        self.assertEqual(admin.users[user_id]["attributes"], {"staff_id": ["PS-1000000001"]})
+        self.assertEqual(admin.roles, [(user_id, [("a2c", "Bank Admin")])])
 
     def test_a_username_keycloak_already_has_is_linked_not_created_again(self):
-        admin = Admin([{"id": "kc-9", "username": "DA-1000000001", "attributes": {}}])
+        admin = Admin([{"id": "kc-9", "username": "PS-1000000001", "attributes": {}}])
         admin.can_sign_in.add("kc-9")
         user_id, status = ku.ensure_user(admin, RECORD, CFG)
         self.assertEqual((user_id, status), ("kc-9", "LINKED"))
         self.assertEqual(admin.created, [])
-        self.assertEqual(admin.users["kc-9"]["attributes"], {"da_record_id": ["rec-1"]})
+        self.assertEqual(admin.users["kc-9"]["attributes"], {"staff_id": ["PS-1000000001"]})
 
-    def test_an_account_under_the_da_id_that_nobody_can_sign_in_to_yet_is_still_ours_to_invite(self):
+    def test_an_account_under_the_staff_id_that_nobody_can_sign_in_to_yet_is_still_ours_to_invite(self):
         # An earlier run made the account and failed before its invite mail (a role Keycloak did not
-        # have, say). Found again by its DA-ID it used to count as Keycloak's own, and was never mailed.
-        admin = Admin([{"id": "kc-9", "username": "DA-1000000001", "attributes": {"da_record_id": ["rec-1"]}}])
+        # have, say). Found again by its staff ID it used to count as Keycloak's own, and was never mailed.
+        admin = Admin([{"id": "kc-9", "username": "PS-1000000001", "attributes": {"staff_id": ["PS-1000000001"]}}])
         user_id, status = ku.ensure_user(admin, RECORD, CFG)
         self.assertEqual((user_id, status), ("kc-9", "CREATED"))
         self.assertEqual(admin.created, [])
@@ -139,17 +140,17 @@ class EnsureUserTests(unittest.TestCase):
                       taken_emails={"almaz.kassa@example.org"})
         user_id, status = ku.ensure_user(admin, RECORD, CFG)
         self.assertEqual((user_id, status), ("kc-3", "LINKED"))
-        self.assertEqual(admin.users["kc-3"]["attributes"], {"da_record_id": ["rec-1"]})
+        self.assertEqual(admin.users["kc-3"]["attributes"], {"staff_id": ["PS-1000000001"]})
 
     def test_an_account_that_belongs_to_another_record_is_not_taken_over(self):
         # Two records with one email: the second must not get the first one's account.
-        admin = Admin([{"id": "kc-3", "username": "da-2000000002", "email": "almaz.kassa@example.org",
-                        "attributes": {"da_record_id": ["rec-other"]}}],
+        admin = Admin([{"id": "kc-3", "username": "ps-2000000002", "email": "almaz.kassa@example.org",
+                        "attributes": {"staff_id": ["rec-other"]}}],
                       taken_emails={"almaz.kassa@example.org"})
         with self.assertRaises(ValueError) as raised:
             ku.ensure_user(admin, RECORD, CFG)
         self.assertIn("already belongs to another record (rec-other)", str(raised.exception))
-        self.assertEqual(admin.users["kc-3"]["attributes"], {"da_record_id": ["rec-other"]})
+        self.assertEqual(admin.users["kc-3"]["attributes"], {"staff_id": ["rec-other"]})
         self.assertEqual(admin.roles, [])
 
     def test_running_again_for_the_same_record_changes_nothing(self):
@@ -177,17 +178,27 @@ class SettingsTests(unittest.TestCase):
     def test_it_is_off_until_switched_on(self):
         with mock.patch.dict(os.environ, {}, clear=True):
             self.assertFalse(ku.settings()["enabled"])
-        with mock.patch.dict(os.environ, {"DA_KEYCLOAK_USERS_ENABLED": "true"}, clear=True):
+        with mock.patch.dict(os.environ, {"STAFF_KEYCLOAK_USERS_ENABLED": "true"}, clear=True):
             self.assertTrue(ku.settings()["enabled"])
 
-    def test_the_service_account_defaults_to_the_one_the_worker_already_has(self):
-        env = {"REGISTRY_CELERY_WORKERS_MASTER_DATA_TOKEN_URL": "http://kc/realms/staff/protocol/openid-connect/token",
-               "REGISTRY_CELERY_WORKERS_MASTER_DATA_CLIENT_ID": "participant-registry-backend",
-               "REGISTRY_CELERY_WORKERS_MASTER_DATA_CLIENT_SECRET": "s"}
+    def test_the_service_account_is_a_client_of_the_partner_realm(self):
+        # Not the worker's staff-realm client: bank staff live in the partner realm.
+        env = {"STAFF_KEYCLOAK_TOKEN_URL": "http://kc/realms/partner/protocol/openid-connect/token",
+               "STAFF_KEYCLOAK_CLIENT_ID": "participant-registry-users", "STAFF_KEYCLOAK_CLIENT_SECRET": "s",
+               "REGISTRY_CELERY_WORKERS_MASTER_DATA_CLIENT_ID": "participant-registry-backend"}
         with mock.patch.dict(os.environ, env, clear=True):
             cfg = ku.settings()
-        self.assertEqual((cfg["client_id"], cfg["admin_url"], cfg["attribute"]),
-                         ("participant-registry-backend", "http://kc/admin/realms/staff", "da_record_id"))
+        self.assertEqual((cfg["client_id"], cfg["admin_url"], cfg["attribute"], cfg["partner_attribute"]),
+                         ("participant-registry-users", "http://kc/admin/realms/partner", "staff_id", "partner_id"))
+
+    def test_by_default_a_bank_admin_is_a_partner_admin_and_the_others_operators(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            roles = ku.settings()["roles"]
+        self.assertEqual(ku.roles_for("BANK_ADMIN", roles), [(None, "PARTNER_ADMIN")])
+        self.assertEqual(ku.roles_for("BANK_AGENT", roles), [(None, "PARTNER_OPERATOR")])
+        self.assertEqual(ku.roles_for("BANK_HELPDESK", roles), [(None, "PARTNER_OPERATOR")])
+        with mock.patch.dict(os.environ, {"STAFF_KEYCLOAK_ROLES": '{"*": ["a2c:Bank staff"]}'}, clear=True):
+            self.assertEqual(ku.settings()["roles"], {"*": ["a2c:Bank staff"]})
 
     def test_when_off_a_run_does_nothing_and_never_raises(self):
         with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(ku, "sync_pending") as sync:
@@ -196,8 +207,8 @@ class SettingsTests(unittest.TestCase):
 
 
 class StatementTests(unittest.TestCase):
-    def test_only_active_records_with_a_real_da_id_are_taken(self):
-        self.assertIn("d.record_status = 'ACTIVE'", ku.PENDING)
+    def test_only_active_records_with_a_real_staff_id_are_taken(self):
+        self.assertIn("s.record_status = 'ACTIVE'", ku.PENDING)
         self.assertIn("NOT LIKE 'TEMP-%'", ku.PENDING)
 
     def test_a_record_already_done_is_not_taken_again_and_a_failure_waits_before_its_next_try(self):
@@ -209,7 +220,7 @@ class StatementTests(unittest.TestCase):
         self.assertIn("CREATE TABLE IF NOT EXISTS", ku.CREATE_TABLE)
         for statement in (ku.CREATE_TABLE, ku.PENDING, ku.RECORD_OUTCOME):
             self.assertNotIn("DROP", statement)
-            self.assertNotIn("g2p_register_das\" SET", statement)
+            self.assertNotIn("g2p_register_staffs\" SET", statement)
 
     def test_no_sign_in_secret_is_ever_logged(self):
         source = open(ku.__file__).read()
@@ -276,13 +287,13 @@ class InviteSettingsTests(unittest.TestCase):
         self.assertTrue(cfg["invite_email"])
         self.assertEqual((cfg["invite_actions"], cfg["invite_link_seconds"]), (["UPDATE_PASSWORD"], 259200))
         for value, on in (("true", True), ("yes", True), ("", True), ("false", False), ("FALSE", False)):
-            with mock.patch.dict(os.environ, {"DA_KEYCLOAK_INVITE_EMAIL": value}, clear=True):
+            with mock.patch.dict(os.environ, {"STAFF_KEYCLOAK_INVITE_EMAIL": value}, clear=True):
                 self.assertEqual(ku.settings()["invite_email"], on, value)
 
     def test_the_actions_the_link_time_and_the_landing_place_can_be_set(self):
-        env = {"DA_KEYCLOAK_INVITE_ACTIONS": " UPDATE_PASSWORD , VERIFY_EMAIL ,",
-               "DA_KEYCLOAK_INVITE_LINK_SECONDS": "3600", "DA_KEYCLOAK_INVITE_CLIENT_ID": "staff-portal",
-               "DA_KEYCLOAK_INVITE_REDIRECT_URI": "https://da.example/"}
+        env = {"STAFF_KEYCLOAK_INVITE_ACTIONS": " UPDATE_PASSWORD , VERIFY_EMAIL ,",
+               "STAFF_KEYCLOAK_INVITE_LINK_SECONDS": "3600", "STAFF_KEYCLOAK_INVITE_CLIENT_ID": "staff-portal",
+               "STAFF_KEYCLOAK_INVITE_REDIRECT_URI": "https://da.example/"}
         with mock.patch.dict(os.environ, env, clear=True):
             cfg = ku.settings()
         self.assertTrue(cfg["invite_email"])
@@ -310,7 +321,7 @@ class WhoIsInvitedTests(unittest.TestCase):
         self.assertIn("invite_status = 'PENDING'", ku.INVITES_PENDING)
         self.assertIn("invite_status = 'FAILED' AND invite_attempts < :max_attempts", ku.INVITES_PENDING)
         self.assertNotIn("invite_status IS NULL", ku.INVITES_PENDING)
-        self.assertIn('COALESCE("da_keycloak_users".invite_status, EXCLUDED.invite_status)', ku.RECORD_OUTCOME)
+        self.assertIn('COALESCE("staff_keycloak_users".invite_status, EXCLUDED.invite_status)', ku.RECORD_OUTCOME)
 
 
 class InviteCallTests(unittest.TestCase):
@@ -357,8 +368,8 @@ class InviteCallTests(unittest.TestCase):
 
 
 class InviteStepTests(unittest.TestCase):
-    WAITING = [{"internal_record_id": "rec-1", "functional_record_id": "DA-1000000001", "keycloak_user_id": "kc-1"},
-               {"internal_record_id": "rec-2", "functional_record_id": "DA-1000000002", "keycloak_user_id": "kc-2"}]
+    WAITING = [{"internal_record_id": "rec-1", "functional_record_id": "PS-1000000001", "keycloak_user_id": "kc-1"},
+               {"internal_record_id": "rec-2", "functional_record_id": "PS-1000000002", "keycloak_user_id": "kc-2"}]
 
     def test_every_waiting_account_gets_its_mail_and_is_marked_sent(self):
         admin = mock.Mock()
@@ -373,7 +384,7 @@ class InviteStepTests(unittest.TestCase):
         admin = mock.Mock()
         admin.send_invite.side_effect = [ku.KeycloakRefused("PUT /users/kc-1/execute-actions-email answered 500"), None]
         conn = Conn(self.WAITING)
-        with self.assertLogs("da-keycloak-users", level="ERROR"):
+        with self.assertLogs("staff-keycloak-users", level="ERROR"):
             sent = ku.send_invites(conn, admin, INVITE)
         self.assertEqual(sent, 1)
         self.assertEqual([o["status"] for o in conn.outcomes], ["FAILED", "SENT"])
@@ -443,8 +454,8 @@ class Engine:
 
 
 def person(n):
-    return {"internal_record_id": f"rec-{n}", "functional_record_id": f"DA-100000000{n}", "first_name": "A",
-            "middle_name": "B", "last_name": "C", "email": f"p{n}@example.org", "position": "SUPERVISOR"}
+    return {"internal_record_id": f"rec-{n}", "functional_record_id": f"PS-100000000{n}", "first_name": "A",
+            "middle_name": "B", "last_name": "C", "email": f"p{n}@example.org", "role": "BANK_ADMIN"}
 
 
 class Realm:
@@ -495,17 +506,17 @@ class OneRecordDoesNotStopTheOthersTests(unittest.TestCase):
 
     def refused_first(self, status):
         conn = RunConn([person(1), person(2), person(3)])
-        realm = Realm(refuse=status, refused=["DA-1000000001"])
-        with self.assertLogs("da-keycloak-users", level="ERROR"):
+        realm = Realm(refuse=status, refused=["PS-1000000001"])
+        with self.assertLogs("staff-keycloak-users", level="ERROR"):
             counts = run(conn, realm)
         return conn, realm, counts
 
     def test_a_500_for_one_record_is_recorded_and_the_others_get_their_account(self):
         conn, realm, counts = self.refused_first(500)
-        self.assertEqual([(r["da_id"], r["status"]) for r in conn.records],
-                         [("DA-1000000001", "FAILED"), ("DA-1000000002", "CREATED"), ("DA-1000000003", "CREATED")])
+        self.assertEqual([(r["staff_id"], r["status"]) for r in conn.records],
+                         [("PS-1000000001", "FAILED"), ("PS-1000000002", "CREATED"), ("PS-1000000003", "CREATED")])
         self.assertIn("answered 500", conn.records[0]["error"])
-        self.assertEqual(sorted(u["username"] for u in realm.users.values()), ["da-1000000002", "da-1000000003"])
+        self.assertEqual(sorted(u["username"] for u in realm.users.values()), ["ps-1000000002", "ps-1000000003"])
         self.assertEqual((counts["CREATED"], counts["FAILED"]), (2, 1))
 
     def test_a_403_for_one_record_is_recorded_and_the_others_get_their_account(self):
@@ -520,8 +531,8 @@ class OneRecordDoesNotStopTheOthersTests(unittest.TestCase):
 
     def test_keycloak_refusing_three_records_in_a_row_stops_the_run_and_says_why(self):
         conn = RunConn([person(n) for n in range(1, 6)])
-        realm = Realm(refuse=500, refused=[f"DA-100000000{n}" for n in range(1, 6)])
-        with self.assertLogs("da-keycloak-users", level="WARNING") as logs:
+        realm = Realm(refuse=500, refused=[f"PS-100000000{n}" for n in range(1, 6)])
+        with self.assertLogs("staff-keycloak-users", level="WARNING") as logs:
             run(conn, realm)
         self.assertEqual([r["status"] for r in conn.records], ["FAILED"] * 3)  # the fourth and fifth were not tried
         self.assertEqual(len(conn.runs), 1)
@@ -531,8 +542,8 @@ class OneRecordDoesNotStopTheOthersTests(unittest.TestCase):
 
     def test_a_record_s_own_fault_between_refusals_does_not_count_towards_the_stop(self):
         conn = RunConn([person(n) for n in range(1, 5)])
-        realm = Realm(refuse=500, refused=["DA-1000000001", "DA-1000000002", "DA-1000000004"])
-        with self.assertLogs("da-keycloak-users", level="ERROR"):
+        realm = Realm(refuse=500, refused=["PS-1000000001", "PS-1000000002", "PS-1000000004"])
+        with self.assertLogs("staff-keycloak-users", level="ERROR"):
             run(conn, realm)
         self.assertEqual([r["status"] for r in conn.records], ["FAILED", "FAILED", "CREATED", "FAILED"])
         self.assertEqual([r["reason"] for r in conn.runs], [None])
@@ -544,7 +555,7 @@ class KeycloakOutOfReachTests(unittest.TestCase):
 
     def test_no_token_touches_no_record_and_the_reason_is_kept(self):
         conn = RunConn([person(1), person(2)])
-        with self.assertLogs("da-keycloak-users", level="WARNING") as logs:
+        with self.assertLogs("staff-keycloak-users", level="WARNING") as logs:
             counts = run(conn, Realm(), token=401)
         self.assertEqual(conn.records, [])
         self.assertEqual(len(conn.runs), 1)
@@ -578,14 +589,14 @@ class KeycloakOutOfReachTests(unittest.TestCase):
 
 
 class InviteOutOfReachTests(unittest.TestCase):
-    WAITING = [{"internal_record_id": f"rec-{n}", "functional_record_id": f"DA-100000000{n}", "keycloak_user_id": f"kc-{n}"}
+    WAITING = [{"internal_record_id": f"rec-{n}", "functional_record_id": f"PS-100000000{n}", "keycloak_user_id": f"kc-{n}"}
                for n in range(1, 6)]
 
     def test_keycloak_out_of_reach_counts_no_mail_attempt(self):
         admin = mock.Mock()
         admin.send_invite.side_effect = ku.KeycloakUnavailable("token request failed: timeout")
         conn = Conn(self.WAITING)
-        with self.assertLogs("da-keycloak-users", level="WARNING"):
+        with self.assertLogs("staff-keycloak-users", level="WARNING"):
             sent, stopped = ku.send_waiting_invites(conn, admin, INVITE)
         self.assertEqual((sent, conn.outcomes), (0, []))
         self.assertIn("token request failed", stopped)
@@ -595,7 +606,7 @@ class InviteOutOfReachTests(unittest.TestCase):
         admin = mock.Mock()
         admin.send_invite.side_effect = ku.KeycloakRefused("PUT /users/x/execute-actions-email answered 500")
         conn = Conn(self.WAITING)
-        with self.assertLogs("da-keycloak-users", level="ERROR"):
+        with self.assertLogs("staff-keycloak-users", level="ERROR"):
             sent, stopped = ku.send_waiting_invites(conn, admin, INVITE)
         self.assertEqual(sent, 0)
         self.assertEqual([o["status"] for o in conn.outcomes], ["FAILED"] * 3)
@@ -604,7 +615,7 @@ class InviteOutOfReachTests(unittest.TestCase):
 
 class RetryPlanTests(unittest.TestCase):
     """A failure is tried again after a wait that grows (2 min, 5 min, 15 min,
-    1 h, 3 h, then every 6 h) for DA_KEYCLOAK_RETRY_DAYS (7), not ten times in
+    1 h, 3 h, then every 6 h) for STAFF_KEYCLOAK_RETRY_DAYS (7), not ten times in
     twenty minutes: a mail server down for an afternoon loses nobody."""
 
     def test_the_waits_grow_to_six_hours_and_cover_the_days(self):
@@ -618,16 +629,16 @@ class RetryPlanTests(unittest.TestCase):
         self.assertEqual(ku.retry_plan(600, 7)[:4], [600, 600, 900, 3600])
 
     def test_settings_give_the_plan_and_as_many_tries_as_it_has_waits(self):
-        with mock.patch.dict(os.environ, {"DA_KEYCLOAK_RETRY_SECONDS": "120"}, clear=False):
-            os.environ.pop("DA_KEYCLOAK_MAX_ATTEMPTS", None)
-            os.environ.pop("DA_KEYCLOAK_RETRY_DAYS", None)
+        with mock.patch.dict(os.environ, {"STAFF_KEYCLOAK_RETRY_SECONDS": "120"}, clear=False):
+            os.environ.pop("STAFF_KEYCLOAK_MAX_ATTEMPTS", None)
+            os.environ.pop("STAFF_KEYCLOAK_RETRY_DAYS", None)
             cfg = ku.settings()
         self.assertEqual(cfg["retry_delays"], ku.retry_plan(120, 7))
         self.assertEqual(cfg["max_attempts"], len(cfg["retry_delays"]) + 1)
 
     def test_days_and_an_explicit_number_of_tries_can_be_set(self):
-        with mock.patch.dict(os.environ, {"DA_KEYCLOAK_RETRY_SECONDS": "120", "DA_KEYCLOAK_RETRY_DAYS": "1",
-                                          "DA_KEYCLOAK_MAX_ATTEMPTS": "4"}, clear=False):
+        with mock.patch.dict(os.environ, {"STAFF_KEYCLOAK_RETRY_SECONDS": "120", "STAFF_KEYCLOAK_RETRY_DAYS": "1",
+                                          "STAFF_KEYCLOAK_MAX_ATTEMPTS": "4"}, clear=False):
             cfg = ku.settings()
         self.assertEqual(cfg["retry_delays"], ku.retry_plan(120, 1))
         self.assertEqual(cfg["max_attempts"], 4)
@@ -636,7 +647,7 @@ class RetryPlanTests(unittest.TestCase):
         wait = "make_interval(secs => (CAST(:delays AS integer[]))[LEAST("
         self.assertIn("k.updated_at < now() - " + wait + "k.attempts, :steps)])", ku.PENDING)
         self.assertIn("invite_at < now() - " + wait + "invite_attempts, :steps)])", ku.INVITES_PENDING)
-        self.assertIn("ORDER BY (k.internal_record_id IS NOT NULL), d.created_at", ku.PENDING)
+        self.assertIn("ORDER BY (k.internal_record_id IS NOT NULL), s.created_at", ku.PENDING)
         self.assertIn("ORDER BY (invite_status = 'FAILED'), updated_at", ku.INVITES_PENDING)
 
 
@@ -669,7 +680,7 @@ class RoleNameTests(unittest.TestCase):
 
     def test_a_role_written_in_another_case_is_found_and_given(self):
         admin, mapped, _ = self.realm(["Executive", "Supervisor"])
-        with self.assertLogs("da-keycloak-users", level="WARNING") as logs:
+        with self.assertLogs("staff-keycloak-users", level="WARNING") as logs:
             admin.give_roles("kc-1", [("oan-client", "executive")])
         self.assertEqual(mapped, [("/users/kc-1/role-mappings/clients/c-1", ["Executive"])])
         self.assertTrue(any("'executive'" in line and "'Executive'" in line for line in logs.output))
@@ -696,13 +707,13 @@ class RoleNameTests(unittest.TestCase):
 
     def test_a_realm_role_is_found_the_same_way(self):
         admin, mapped, _ = self.realm(["Offline_Access"])
-        with self.assertLogs("da-keycloak-users", level="WARNING"):
+        with self.assertLogs("staff-keycloak-users", level="WARNING"):
             admin.give_roles("kc-1", [(None, "offline_access")])
         self.assertEqual(mapped, [("/users/kc-1/role-mappings/realm", ["Offline_Access"])])
 
     def test_the_same_role_is_looked_up_once_in_a_run(self):
         admin, mapped, calls = self.realm(["Executive"])
-        with self.assertLogs("da-keycloak-users", level="WARNING") as logs:
+        with self.assertLogs("staff-keycloak-users", level="WARNING") as logs:
             admin.give_roles("kc-1", [("oan-client", "executive")])
             admin.give_roles("kc-2", [("oan-client", "executive")])
         self.assertEqual(len(mapped), 2)
@@ -766,7 +777,7 @@ class MailAfterAFailedFirstRunTests(unittest.TestCase):
                 return httpx.Response(200, json={"access_token": "t", "expires_in": 300})
             return answers(request)
 
-        cfg = {**INVITE, "roles": {"SUPERVISOR": ["oan-client:Field Supervisor"]}}
+        cfg = {**INVITE, "roles": {"BANK_ADMIN": ["oan-client:Bank Admin"]}}
         conn = RunConn([person(1)])
         ku.sync_pending(Engine(conn), cfg, admin=ku.KeycloakAdmin(cfg, httpx.Client(transport=httpx.MockTransport(handle))))
         return conn
@@ -774,22 +785,22 @@ class MailAfterAFailedFirstRunTests(unittest.TestCase):
     def test_the_account_waits_for_its_mail_once_the_role_is_there(self):
         roles = []
         answers, users, mailed = self.realm(roles)
-        with self.assertLogs("da-keycloak-users", level="ERROR"):
+        with self.assertLogs("staff-keycloak-users", level="ERROR"):
             first = self.one_run(answers)
         self.assertEqual([(r["status"], r["invite"]) for r in first.records], [("FAILED", None)])
-        self.assertIn("Keycloak has no role 'Field Supervisor' on client 'oan-client'", first.records[0]["error"])
+        self.assertIn("Keycloak has no role 'Bank Admin' on client 'oan-client'", first.records[0]["error"])
         self.assertEqual((len(users), mailed), (1, []))  # the account is there, without the role and without a mail
 
-        roles.append("Field Supervisor")  # an administrator creates the role
+        roles.append("Bank Admin")  # an administrator creates the role
         second = self.one_run(answers)
         self.assertEqual([(r["status"], r["invite"]) for r in second.records], [("CREATED", "PENDING")])
-        self.assertEqual((len(users), users["kc-1"]["roles"]), (1, ["Field Supervisor"]))  # no second account
+        self.assertEqual((len(users), users["kc-1"]["roles"]), (1, ["Bank Admin"]))  # no second account
 
 
 class FollowSettingsTests(unittest.TestCase):
     def test_accounts_follow_the_record_status_unless_switched_off(self):
         for value, on in (("", True), ("true", True), ("false", False), ("FALSE", False)):
-            with mock.patch.dict(os.environ, {"DA_KEYCLOAK_FOLLOW_STATUS": value}, clear=True):
+            with mock.patch.dict(os.environ, {"STAFF_KEYCLOAK_FOLLOW_STATUS": value}, clear=True):
                 self.assertEqual(ku.settings()["follow_status"], on, value)
 
 
@@ -811,42 +822,42 @@ class OpenOrCloseAnAccountTests(unittest.TestCase):
         return admin, sent
 
     def test_closing_disables_the_account_and_ends_its_sessions(self):
-        admin, sent = self.realm({"id": "kc-1", "username": "da-1000000001", "enabled": True, "email": "a@example.org"})
-        self.assertEqual(admin.set_enabled("kc-1", False, "DA-1000000001"), "DONE")
+        admin, sent = self.realm({"id": "kc-1", "username": "ps-1000000001", "enabled": True, "email": "a@example.org"})
+        self.assertEqual(admin.set_enabled("kc-1", False, "PS-1000000001"), "DONE")
         self.assertEqual(sent[0][:2], ("PUT", "kc-1"))
         self.assertEqual((sent[0][2]["enabled"], sent[0][2]["email"]), (False, "a@example.org"))
         self.assertEqual(sent[1][:2], ("POST", "kc-1/logout"))
 
     def test_opening_enables_it_and_ends_nothing(self):
-        admin, sent = self.realm({"id": "kc-1", "username": "da-1000000001", "enabled": False})
-        self.assertEqual(admin.set_enabled("kc-1", True, "DA-1000000001"), "DONE")
+        admin, sent = self.realm({"id": "kc-1", "username": "ps-1000000001", "enabled": False})
+        self.assertEqual(admin.set_enabled("kc-1", True, "PS-1000000001"), "DONE")
         self.assertEqual([(m, path, body["enabled"]) for m, path, body in sent], [("PUT", "kc-1", True)])
 
     def test_an_account_already_as_wanted_is_not_written(self):
-        admin, sent = self.realm({"id": "kc-1", "username": "da-1000000001", "enabled": False})
-        self.assertEqual(admin.set_enabled("kc-1", False, "DA-1000000001"), "SAME")
+        admin, sent = self.realm({"id": "kc-1", "username": "ps-1000000001", "enabled": False})
+        self.assertEqual(admin.set_enabled("kc-1", False, "PS-1000000001"), "SAME")
         self.assertEqual(sent, [])
 
     def test_an_account_under_another_username_is_someone_elses_and_is_left_alone(self):
         # Found by its email when the record was linked: it may be a staff member's own login.
         admin, sent = self.realm({"id": "kc-1", "username": "almaz", "enabled": True})
-        self.assertEqual(admin.set_enabled("kc-1", False, "DA-1000000001"), "FOREIGN")
+        self.assertEqual(admin.set_enabled("kc-1", False, "PS-1000000001"), "FOREIGN")
         self.assertEqual(sent, [])
 
     def test_an_account_keycloak_no_longer_has_is_reported_as_gone(self):
         admin, sent = self.realm(None)
-        self.assertEqual(admin.set_enabled("kc-1", False, "DA-1000000001"), "GONE")
+        self.assertEqual(admin.set_enabled("kc-1", False, "PS-1000000001"), "GONE")
         self.assertEqual(sent, [])
 
     def test_a_refused_write_is_an_error(self):
         def answers(request: httpx.Request) -> httpx.Response:
             if request.method == "GET":
-                return httpx.Response(200, json={"id": "kc-1", "username": "da-1000000001", "enabled": True})
+                return httpx.Response(200, json={"id": "kc-1", "username": "ps-1000000001", "enabled": True})
             return httpx.Response(400, json={"errorMessage": "nope"})
 
         admin, _, _ = keycloak(answers)
         with self.assertRaises(ValueError) as raised:
-            admin.set_enabled("kc-1", False, "DA-1000000001")
+            admin.set_enabled("kc-1", False, "PS-1000000001")
         self.assertIn("Keycloak did not disable the account (400): nope", str(raised.exception))
 
 
@@ -856,8 +867,8 @@ class StatusAdmin:
     def __init__(self, answers=None):
         self.answers, self.calls = dict(answers or {}), []
 
-    def set_enabled(self, user_id, enabled, da_id):
-        self.calls.append((user_id, enabled, da_id))
+    def set_enabled(self, user_id, enabled, staff_id):
+        self.calls.append((user_id, enabled, staff_id))
         answer = self.answers.get(user_id, "DONE")
         if isinstance(answer, Exception):
             raise answer
@@ -884,21 +895,21 @@ class StatusConn(Conn):
 
 
 def account(n):
-    return {"internal_record_id": f"rec-{n}", "functional_record_id": f"DA-100000000{n}", "keycloak_user_id": f"kc-{n}"}
+    return {"internal_record_id": f"rec-{n}", "functional_record_id": f"PS-100000000{n}", "keycloak_user_id": f"kc-{n}"}
 
 
 class AccountsFollowTheStatusTests(unittest.TestCase):
     def test_the_account_of_an_inactive_person_is_closed_and_marked(self):
         conn, admin = StatusConn(to_close=[account(1)]), StatusAdmin()
         self.assertEqual(ku.follow_status(conn, admin, INVITE), (1, 0, None))
-        self.assertEqual(admin.calls, [("kc-1", False, "DA-1000000001")])
+        self.assertEqual(admin.calls, [("kc-1", False, "PS-1000000001")])
         self.assertEqual(conn.marks, [{"id": "rec-1", "closed": True, "error": None}])
         self.assertGreaterEqual(conn.commits, 1)
 
     def test_the_account_of_a_person_made_active_again_is_opened(self):
         conn, admin = StatusConn(to_open=[account(2)]), StatusAdmin()
         self.assertEqual(ku.follow_status(conn, admin, INVITE), (0, 1, None))
-        self.assertEqual(admin.calls, [("kc-2", True, "DA-1000000002")])
+        self.assertEqual(admin.calls, [("kc-2", True, "PS-1000000002")])
         self.assertEqual(conn.marks, [{"id": "rec-2", "closed": False, "error": None}])
 
     def test_only_accounts_this_code_closed_are_opened_and_only_open_ones_closed(self):
@@ -921,7 +932,7 @@ class AccountsFollowTheStatusTests(unittest.TestCase):
     def test_one_account_keycloak_refuses_does_not_keep_the_next_from_closing(self):
         conn = StatusConn(to_close=[account(1), account(2)])
         admin = StatusAdmin({"kc-1": ValueError("Keycloak did not disable the account (400): nope")})
-        with self.assertLogs("da-keycloak-users", level="ERROR"):
+        with self.assertLogs("staff-keycloak-users", level="ERROR"):
             self.assertEqual(ku.follow_status(conn, admin, INVITE), (1, 0, None))
         self.assertEqual(conn.marks[0], {"id": "rec-1", "closed": False,
                                          "error": "Keycloak did not disable the account (400): nope"})
@@ -931,7 +942,7 @@ class AccountsFollowTheStatusTests(unittest.TestCase):
         conn = StatusConn(to_close=[account(1), account(2)])
         admin = StatusAdmin({"kc-1": ku.KeycloakUnavailable("Keycloak cannot be reached")})
         self.assertEqual(ku.follow_status(conn, admin, INVITE), (0, 0, "Keycloak cannot be reached"))
-        self.assertEqual((conn.marks, admin.calls), ([], [("kc-1", False, "DA-1000000001")]))
+        self.assertEqual((conn.marks, admin.calls), ([], [("kc-1", False, "PS-1000000001")]))
 
     def test_a_failed_account_waits_before_it_is_tried_again(self):
         for query in (ku.ACCOUNTS_TO_CLOSE, ku.ACCOUNTS_TO_OPEN):
@@ -966,7 +977,7 @@ class RunFollowsTheStatusTests(unittest.TestCase):
         self.assertEqual((counts["CLOSED"], admin.calls, conn.marks), (0, [], []))
 
     def test_the_table_gets_the_columns_that_remember_a_closed_account(self):
-        self.assertEqual(set(ku.ACCOUNT_COLUMNS), {"account_closed", "account_error", "account_at"})
+        self.assertEqual(set(ku.ACCOUNT_COLUMNS), {"account_closed", "account_error", "account_at", "role_given"})
         conn = Conn(columns=["internal_record_id", *ku.INVITE_COLUMNS])
         ku.add_invite_columns(conn)
         added = [sql for sql in conn.statements if sql.startswith("ALTER TABLE")]

@@ -385,15 +385,6 @@ ensure_client "participant-registry-backend" \
   -s standardFlowEnabled=false \
   -s directAccessGrantsEnabled=false
 
-# The celery worker creates a Keycloak account for each person in the DA
-# register with this client (participant-extension keycloak_users.py): it may manage
-# users and look up clients for their roles, and the account carries the
-# record's id in an attribute of the user profile.
-for role in manage-users view-users query-users view-clients; do
-  assign_realm_management_role "service-account-participant-registry-backend" "${role}"
-done
-ensure_user_profile_attribute "da_record_id" "Development agent record"
-
 ensure_awe_clients
 
 ensure_da_demo_users
@@ -446,6 +437,68 @@ ensure_group_with_client_roles "DA Services - Communications Officer" "participa
 ensure_dev_user
 ensure_staff_admin_user
 ensure_awe_approver_users
+
+ensure_realm_role() {
+  local role_name="$1"
+  if "${KCADM}" get "roles/${role_name}" -r "${KEYCLOAK_REALM}" >/dev/null 2>&1; then
+    return 0
+  fi
+  echo "[keycloak-init]   + realm role ${role_name}"
+  "${KCADM}" create roles -r "${KEYCLOAK_REALM}" -s "name=${role_name}" >/dev/null
+}
+
+assign_realm_role() {
+  "${KCADM}" add-roles -r "${KEYCLOAK_REALM}" --uusername "$1" --rolename "$2" >/dev/null 2>&1 || true
+}
+
+# Partner setup (participant-extension partner_setup.py): the celery worker sets
+# up an approved organisation in Partner Management and the Consent Manager with
+# the backend client, whose staff-realm token must carry their admin roles.
+echo "[keycloak-init] Giving the backend client the Partner Management and Consent Manager admin roles ..."
+ensure_realm_role "partner_manager"
+ensure_realm_role "CONSENT_MANAGER_ADMIN"
+assign_realm_role "service-account-participant-registry-backend" "partner_manager"
+assign_realm_role "service-account-participant-registry-backend" "CONSENT_MANAGER_ADMIN"
+
+# The partner realm, where bank staff sign in (participant-extension
+# keycloak_users.py). On the clusters it is made by the Consent Manager's
+# keycloak-init and setup-partner-realm.sh; locally, the parts the registry
+# needs: the partner roles, the staff_id and partner_id attributes of the user
+# profile, a mapper that puts partner_id in the token, the registry's client
+# that creates the accounts, and the realm's mail to the mail catcher.
+KEYCLOAK_PARTNER_USERS_CLIENT_SECRET="${KEYCLOAK_PARTNER_USERS_CLIENT_SECRET:-dev-partner-users-secret}"
+KEYCLOAK_REALM=partner
+ensure_realm
+"${KCADM}" update "realms/${KEYCLOAK_REALM}" \
+  -s "smtpServer={\"host\":\"${KEYCLOAK_SMTP_HOST:-mailpit}\",\"port\":\"${KEYCLOAK_SMTP_PORT:-1025}\",\"from\":\"noreply@participant-registry.local\",\"fromDisplayName\":\"Participant registry (local)\",\"auth\":\"false\",\"ssl\":\"false\",\"starttls\":\"false\"}"
+ensure_realm_role "PARTNER_OPERATOR"
+ensure_realm_role "PARTNER_ADMIN"
+ensure_user_profile_attribute "staff_id" "Staff ID"
+ensure_user_profile_attribute "partner_id" "Partner ID"
+ensure_client "participant-registry-users" \
+  -s enabled=true \
+  -s publicClient=false \
+  -s secret="${KEYCLOAK_PARTNER_USERS_CLIENT_SECRET}" \
+  -s serviceAccountsEnabled=true \
+  -s standardFlowEnabled=false \
+  -s directAccessGrantsEnabled=false
+# view-realm reads the partner roles (realm roles) it gives; view-clients, client roles.
+for role in manage-users view-users query-users view-realm view-clients; do
+  assign_realm_management_role "service-account-participant-registry-users" "${role}"
+done
+# A client to sign in with locally (password grant), whose token carries partner_id.
+ensure_client "partner-local" \
+  -s enabled=true \
+  -s publicClient=true \
+  -s standardFlowEnabled=false \
+  -s directAccessGrantsEnabled=true
+partner_local_uuid="$(client_internal_id partner-local)"
+if ! "${KCADM}" get "clients/${partner_local_uuid}/protocol-mappers/models" -r "${KEYCLOAK_REALM}" 2>/dev/null | grep -q '"name" : "partner_id"'; then
+  "${KCADM}" create "clients/${partner_local_uuid}/protocol-mappers/models" -r "${KEYCLOAK_REALM}" \
+    -s name=partner_id -s protocol=openid-connect -s protocolMapper=oidc-usermodel-attribute-mapper \
+    -s 'config={"user.attribute":"partner_id","claim.name":"partner_id","jsonType.label":"String","access.token.claim":"true","id.token.claim":"true","userinfo.token.claim":"true"}' >/dev/null
+fi
+KEYCLOAK_REALM=staff
 
 echo "[keycloak-init] Done. Realm: ${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}"
 echo "[keycloak-init] Dev login: ${KEYCLOAK_DEV_USER} / ${KEYCLOAK_DEV_PASSWORD}"
