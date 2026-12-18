@@ -18,12 +18,15 @@ SERVICE = (SRC / "register_domain" / "services" / "g2p_register_domain_service_o
 ORG = "8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10"
 FORM = "8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b11"
 
+STAFF = "9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10"
+STAFF_SERVICE = (SRC / "register_domain" / "services" / "g2p_register_domain_service_staff.py").read_text()
+
 # The JSON values of the file, in the order they are written: the three list schemas of the register, the five
-# sections, then the labels.
+# sections of the organisation, the Bank Admin section (a Staff register section), then the labels.
 BLOCKS = [json.loads(text) for text in re.findall(r"\$org\$(.*?)\$org\$", SQL, re.S)]
 DEDUPLICATE, SEARCH_RESULT, FILTERS = BLOCKS[:3]
-RECORD, IDENTITY, ADDRESS, CONTACT, DOCUMENTS = BLOCKS[3:8]
-LABELS = BLOCKS[8]
+RECORD, IDENTITY, ADDRESS, CONTACT, DOCUMENTS, ADMIN = BLOCKS[3:9]
+LABELS = BLOCKS[9]
 
 
 def walk(node):
@@ -44,21 +47,21 @@ def widget(section, widget_id: str) -> dict:
     return next(w for w in widgets(section) if w["widget-id"] == widget_id)
 
 
-def service_constant(name: str):
-    """A dict or a string constant of the service module, read from its source."""
+def service_constant(name: str, source: str = SERVICE):
+    """A dict or a string constant of a service module, read from its source."""
     import ast
 
-    for node in ast.parse(SERVICE).body:
+    for node in ast.parse(source).body:
         if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == name:
             return ast.literal_eval(node.value)
     raise KeyError(name)
 
 
 class FileTests(unittest.TestCase):
-    def test_the_file_holds_three_list_schemas_five_sections_and_the_labels(self):
-        self.assertEqual(len(BLOCKS), 9)
-        self.assertEqual([s["section-id"] for s in (RECORD, IDENTITY, ADDRESS, CONTACT, DOCUMENTS)],
-                         ["org_record", "org_identity", "org_address", "org_contact", "org_documents"])
+    def test_the_file_holds_three_list_schemas_six_sections_and_the_labels(self):
+        self.assertEqual(len(BLOCKS), 10)
+        self.assertEqual([s["section-id"] for s in (RECORD, IDENTITY, ADDRESS, CONTACT, DOCUMENTS, ADMIN)],
+                         ["org_record", "org_identity", "org_address", "org_contact", "org_documents", "org_admin"])
 
     def test_every_insert_can_run_again(self):
         self.assertEqual(SQL.count("INSERT INTO"), SQL.count("ON CONFLICT"))
@@ -97,7 +100,7 @@ class FormAndRulesTests(unittest.TestCase):
 
     def test_the_required_fields(self):
         required = {w["widget-id"] for s in (IDENTITY, ADDRESS, CONTACT, DOCUMENTS) for w in widgets(s)
-                    if w.get("widget-required")}
+                    if w.get("widget-required")}  # the Bank Admin section has its own test
         self.assertEqual(required, self.REQUIRED)
 
     def test_the_entity_types_are_the_services(self):
@@ -127,6 +130,23 @@ class FormAndRulesTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(widget(CONTACT, name)["widget-data-validation"]["pattern"], "^(\\+251|0)?[1-9][0-9]{8}$")
 
+    def test_the_contact_labels_name_the_person(self):
+        # The portal draws no title for side-by-side columns, so each label says whose it is.
+        labels = {w["widget-id"]: w["widget-label"] for w in widgets(CONTACT)}
+        self.assertEqual(labels["gro_name"], "Grievance officer's name")
+        self.assertEqual(labels["gro_mobile"], "Grievance officer's phone number")
+        self.assertEqual(labels["ops_name"], "Operations contact's name")
+        self.assertEqual(labels["ops_mobile"], "Operations contact's phone number")
+        self.assertEqual(widget(IDENTITY, "tin")["widget-label"], "TIN")
+
+    def test_the_contact_groups_are_stacked(self):
+        # Side by side, the three groups cut their labels short.
+        self.assertEqual(CONTACT["panels"][0]["panel-orientation"], "vertical")
+
+    def test_the_partner_id_is_below_the_header(self):
+        # Beside the header it squeezed the header's labels.
+        self.assertEqual(RECORD["panels"][0]["panel-orientation"], "vertical")
+
     def test_the_partner_id_is_read_only_on_the_record_page_and_not_on_the_intake_form(self):
         self.assertTrue(widget(RECORD, "partner_id")["widget-readonly"])
         intake = re.search(r'"g2p_intake_form_ui_tab_sections".*?ON CONFLICT', SQL, re.S).group(0)
@@ -137,6 +157,36 @@ class FormAndRulesTests(unittest.TestCase):
     def test_the_kyc_document_is_a_document_of_the_record(self):
         kyc = widget(DOCUMENTS, "kyc_document")
         self.assertEqual((kyc["widget"], kyc["widget-data-path"]), ("file", f"{ORG}.documents.kyc_document"))
+
+
+class BankAdminSectionTests(unittest.TestCase):
+    """The bank's first Bank Admin is entered with the bank, as a Staff register record."""
+
+    def test_the_section_saves_into_the_staff_register_and_is_on_the_intake_form(self):
+        self.assertIn(f"('{ORG}','org_admin_section_05','{STAFF}',FALSE,'org_admin',", SQL)
+        intake = re.search(r'"g2p_intake_form_ui_tab_sections".*?ON CONFLICT', SQL, re.S).group(0)
+        self.assertIn("org_admin_section_05", intake)
+
+    def test_its_fields_are_staff_columns_under_widget_ids_of_their_own(self):
+        # The form keeps values by widget id: the organisation's email and phone widgets are "email" and
+        # "mobile_number", which the admin's must not share.
+        fields = {w["widget-id"]: w["widget-data-path"] for w in widgets(ADMIN)}
+        self.assertTrue(all(i.startswith("admin_") for i in fields), fields)
+        self.assertEqual(set(fields.values()), {f"{STAFF}.{f}" for f in (
+            "first_name", "middle_name", "last_name", "gender", "language", "role", "email", "mobile_number")})
+        others = {w["widget-id"] for s in (RECORD, IDENTITY, ADDRESS, CONTACT, DOCUMENTS) for w in widgets(s)}
+        self.assertFalse(set(fields) & others)
+
+    def test_the_admin_is_a_bank_admin_with_the_staff_registers_languages(self):
+        role = widget(ADMIN, "admin_role")["widget-data-source"]["options"]
+        self.assertEqual(role, [{"label": "Bank Admin", "value": "BANK_ADMIN"}])
+        languages = {o["value"]: o["label"] for o in widget(ADMIN, "admin_language")["widget-data-source"]["options"]}
+        self.assertEqual(languages, service_constant("LANGUAGES", STAFF_SERVICE))
+
+    def test_the_required_admin_fields(self):
+        required = {w["widget-id"] for w in widgets(ADMIN) if w.get("widget-required")}
+        self.assertEqual(required, {"admin_first_name", "admin_middle_name", "admin_gender", "admin_language",
+                                    "admin_role", "admin_email", "admin_mobile_number"})
 
 
 class ApprovalTests(unittest.TestCase):

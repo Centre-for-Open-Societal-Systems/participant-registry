@@ -4,12 +4,16 @@
 -- The register stands on its own: everything of it is written out here (the
 -- register definition, the list / search / filter schema, the sections of the
 -- form, the record tab and the intake form). A Bank Admin adds people from A2C,
--- which submits them here; operators add a bank's first Bank Admin.
+-- which submits them here. A bank's first Bank Admin is entered with the bank,
+-- in the Organisation registration form: the Staff register's master register is
+-- the Organisation register, so that record is linked to the organisation of the
+-- same submission and approved with it; its ORG- ID is filled in once the
+-- organisation has one (organisation_link.py).
 --
 -- Fields are A2C's for a team member, with the three names of a person: name,
 -- father's and grandfather's name, gender (Master Data GENDER), language, the
 -- work email (the sign-in), the phone, and the organisation (its ORG- ID), the
--- role, an optional branch and one woreda. The woreda is required for a Bank
+-- role and one woreda. The woreda is required for a Bank
 -- Agent and optional for the other roles ("oan-location-depth" on the geo
 -- widget: every role ends at the woreda, the "optional" roles may leave it out).
 -- The role and the woreda are one section, because a change request carries
@@ -28,9 +32,10 @@
 
 -- 1. Register definition
 INSERT INTO "public"."g2p_register_definitions" ("register_id","register_mnemonic","register_subject","register_description","master_register_id","register_rank","functional_id_generation_required","register_purpose","program_id","program_mnemonic","register_icon","has_image","dedup_is_enabled","dedup_threshold_score","completion_score_required","outgest_applicable","requires_registrant_authentication","registrant_authentication_validity_days","registrant_re_auth_warning_days_before") VALUES
-('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10','Staff','Staff','Staff register: the people who act for an organisation',NULL,2,'TRUE','REGISTER',NULL,NULL,'','FALSE','TRUE',70,'FALSE','FALSE','FALSE',730,30)
+('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10','Staff','Staff','Staff register: the people who act for an organisation','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10',2,'TRUE','REGISTER',NULL,NULL,'','FALSE','TRUE',70,'FALSE','FALSE','FALSE',730,30)
 ON CONFLICT ("register_id") DO UPDATE SET
     "register_mnemonic" = EXCLUDED."register_mnemonic", "register_subject" = EXCLUDED."register_subject",
+    "master_register_id" = EXCLUDED."master_register_id",
     "register_description" = EXCLUDED."register_description", "register_rank" = EXCLUDED."register_rank",
     "functional_id_generation_required" = EXCLUDED."functional_id_generation_required",
     "register_purpose" = EXCLUDED."register_purpose", "has_image" = EXCLUDED."has_image",
@@ -375,8 +380,16 @@ $staff${
           "value": "am"
          },
          {
-          "label": "Afaan Oromo",
+          "label": "Swahili",
+          "value": "sw"
+         },
+         {
+          "label": "Oromo",
           "value": "om"
+         },
+         {
+          "label": "Tigrinya",
+          "value": "ti"
          }
         ]
        }
@@ -456,7 +469,7 @@ ON CONFLICT ("section_id") DO UPDATE SET
     "section_weightage" = EXCLUDED."section_weightage", "section_ui_schema" = EXCLUDED."section_ui_schema";
 
 INSERT INTO "public"."g2p_register_sections" ("register_id","section_id","section_register_id","is_core_section","section_mnemonic","section_description","documents_required","no_of_verifications_required","is_list","section_weightage","section_ui_schema","cr_auto_approve_for_bene_portal","cr_auto_approve_for_agent_portal","cr_auto_approve_for_staff_portal","cr_auto_approve_for_partner") VALUES
-('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10','staff_bank_section_03','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10',FALSE,'staff_bank','Staff organisation, role, branch and woreda',FALSE,0,FALSE,35,
+('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10','staff_bank_section_03','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10',FALSE,'staff_bank','Staff organisation, role and woreda',FALSE,0,FALSE,35,
 $staff${
  "panels": [
   {
@@ -499,17 +512,6 @@ $staff${
           "value": "BANK_HELPDESK"
          }
         ]
-       }
-      },
-      {
-       "widget": "text",
-       "widget-id": "branch",
-       "widget-type": "input",
-       "widget-label": "Branch",
-       "widget-required": false,
-       "widget-data-path": "9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10.branch",
-       "widget-data-validation": {
-        "maxLength": 140
        }
       }
      ],
@@ -623,11 +625,10 @@ UPDATE "public"."registry_languages"
 SET "domain_translation" = (COALESCE("domain_translation"::jsonb, '{}'::jsonb) ||
 $staff${
  "staff": "Staff",
- "staff_details": "Staff details",
+ "staff_details": "Details",
  "functional_record_id_staff": "Staff ID",
  "organisation_id": "Organisation ID",
  "role": "Role",
- "branch": "Branch",
  "language": "Language",
  "BANK_ADMIN_staff": "Bank Admin",
  "BANK_AGENT_staff": "Bank Agent",

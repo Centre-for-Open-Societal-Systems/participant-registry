@@ -20,7 +20,6 @@ class G2PSchemaStaff:
 
     organisation_id: Optional[str] = None  # the ORG- ID of the person's organisation
     role: Optional[str] = None  # BANK_ADMIN, BANK_AGENT or BANK_HELPDESK
-    branch: Optional[str] = None
     source: Optional[str] = None
 
     region_name: Optional[str] = None

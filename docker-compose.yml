@@ -603,7 +603,9 @@ services:
       # with the client above (participant-extension keycloak_users.py). Keycloak mails
       # each new account a link to set its own password; locally the mail goes
       # to the mail catcher (mailpit, http://localhost:8025) and nowhere else.
-      DA_KEYCLOAK_USERS_ENABLED: ${DA_KEYCLOAK_USERS_ENABLED:-true}
+      # Off: the worker still reads da-registry's DA tables, until it is rewritten
+      # for the Staff register and the partner realm.
+      DA_KEYCLOAK_USERS_ENABLED: ${DA_KEYCLOAK_USERS_ENABLED:-false}
       DA_KEYCLOAK_ROLES: ${DA_KEYCLOAK_ROLES:-}
       DA_KEYCLOAK_RETRY_SECONDS: ${DA_KEYCLOAK_RETRY_SECONDS:-120}
       # Imports are approved through AWE (two-level) with the service token, so this

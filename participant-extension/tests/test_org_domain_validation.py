@@ -15,6 +15,7 @@ from openg2p_registry_participant_extension.register_domain.services import (
     g2p_register_domain_service_organisation as org,
 )
 from openg2p_registry_participant_extension.register_domain.services import required_fields
+from openg2p_registry_participant_extension.register_domain.services.change_target import change_target
 
 Service = org.G2PRegisterDomainServiceOrganisation
 REG = org.ORGANISATION_REGISTER_ID
@@ -42,16 +43,19 @@ CHAIN = {
 }
 
 
-def validate(record: dict, owner=(None, None), stored=None, sections=SECTIONS) -> tuple[dict, mock.AsyncMock]:
-    """Run every check the service runs, on one record. `owner` is who holds the TIN already."""
+def validate(record: dict, owner=(None, None), stored=None, sections=SECTIONS, target=None) -> tuple[dict, mock.AsyncMock]:
+    """Run every check the service runs, on one record. `owner` is who holds the TIN already; `target` is the
+    record a change request is for."""
     required_fields.set_sections_for_tests(REG, sections)
     lookup = mock.AsyncMock(return_value=owner)
+    token = change_target.set(target)
     try:
         with mock.patch.object(org, "find_tin_owner", lookup), mock.patch.object(
             org, "stored_values", mock.AsyncMock(return_value=stored or {})
         ):
             asyncio.run(Service.validate_domain_attributes(Service.__new__(Service), [record]))
     finally:
+        change_target.reset(token)
         required_fields.set_sections_for_tests(REG, None)
     return record, lookup
 
@@ -67,7 +71,7 @@ class FormatTests(unittest.TestCase):
         record, _ = validate({
             "legal_name": "  Cooperative Bank of Oromia ", "tin": " 0012345678 ", "email": "Info@CoopBank.ET",
             "mobile_number": "0911 22 33 44", "gro_mobile": "+251 911-223-345", "postal_code": " 1000 ",
-            "entity_type": "COMMERCIAL_BANK", "website": "https://coopbankoromia.com.et",
+            "entity_type": "BANK", "website": "https://coopbankoromia.com.et",
         })
         self.assertEqual(record["legal_name"], "Cooperative Bank of Oromia")
         self.assertEqual(record["tin"], "0012345678")
@@ -129,20 +133,25 @@ class StatusTests(unittest.TestCase):
         refused(self, {"record_status": "ARCHIVED"}, "Status: choose Active or Inactive.")
 
     def test_active_again_is_refused_while_another_organisation_holds_the_tin(self):
-        refused(self, {"internal_record_id": "rec-1", "record_status": "ACTIVE"},
+        refused(self, {"record_status": "ACTIVE"},
                 "Cannot make this organisation Active: its TIN is now registered as ORG-1234567890.",
-                owner=("ORG-1234567890", None), stored={"tin": "1234567890"})
+                owner=("ORG-1234567890", None), stored={"tin": "1234567890"}, target="rec-1")
+
+    def test_a_new_records_active_is_no_status_change(self):
+        _, lookup = validate({"record_status": "ACTIVE"}, owner=("ORG-1234567890", None), stored={"tin": "1234567890"})
+        lookup.assert_not_awaited()
 
     def test_inactive_is_refused_while_the_organisation_has_active_staff(self):
-        record = {"internal_record_id": "rec-1", "record_status": "INACTIVE", "record_status_reason": "MOU ended"}
+        record = {"record_status": "INACTIVE", "record_status_reason": "MOU ended"}
         with mock.patch.object(org, "active_staff_count", mock.AsyncMock(return_value=3)):
-            refused(self, dict(record), "Cannot make this organisation Inactive: 3 of its staff are still Active.")
+            refused(self, dict(record), "Cannot make this organisation Inactive: 3 of its staff are still Active.",
+                    target="rec-1")
         with mock.patch.object(org, "active_staff_count", mock.AsyncMock(return_value=0)) as count:
-            validate(dict(record))
+            validate(dict(record), target="rec-1")
         count.assert_awaited_once_with("rec-1")
 
     def test_active_again_with_a_free_tin_passes(self):
-        validate({"internal_record_id": "rec-1", "record_status": "ACTIVE"}, stored={"tin": "1234567890"})
+        validate({"record_status": "ACTIVE"}, stored={"tin": "1234567890"}, target="rec-1")
 
 
 class TinUniquenessTests(unittest.TestCase):

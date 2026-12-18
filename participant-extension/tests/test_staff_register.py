@@ -75,6 +75,12 @@ class RegisterTests(unittest.TestCase):
         pools = (ROOT / "docker" / "local-dev" / "id-generator.yaml").read_text()
         self.assertRegex(pools, r"\n    staff:\n      id_length: 10\n")
 
+    def test_its_master_register_is_the_organisation_register(self):
+        # So a first Bank Admin entered with the bank is linked to it (organisation_link.py).
+        self.assertIn(f"('{STAFF}','Staff','Staff','Staff register: the people who act for an organisation',"
+                      "'8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10',", SQL)
+        self.assertIn('"master_register_id" = EXCLUDED."master_register_id"', SQL)
+
     def test_duplicates_are_found_by_email(self):
         self.assertEqual(DEDUPLICATE, [{"field_name": "email", "match_type": "exact", "weight": 1.0}])
 
@@ -117,6 +123,14 @@ class FormAndRulesTests(unittest.TestCase):
         self.assertEqual(rule["levels"], {role: "woreda" for role in service_constant("ROLES")})
         self.assertEqual(rule["default"], "woreda")
         self.assertEqual(sorted(rule["optional"]), ["BANK_ADMIN", "BANK_HELPDESK"])
+
+    def test_the_languages_are_a2cs(self):
+        # oan_a2c/api/auth.py _LANGUAGE_DISPLAY_NAMES, which A2C's Invite Team Member dropdown uses.
+        self.assertEqual(service_constant("LANGUAGES"),
+                         {"en": "English", "am": "Amharic", "sw": "Swahili", "om": "Oromo", "ti": "Tigrinya"})
+
+    def test_there_is_no_branch(self):
+        self.assertNotIn("branch", {w["widget-id"] for s in (IDENTITY, CONTACT, BANK) for w in widgets(s)})
 
     def test_the_role_and_the_woreda_are_one_section(self):
         # A change request carries the fields of one section: a change to Bank Agent must bring the woreda.

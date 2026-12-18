@@ -12,8 +12,18 @@
 -- the KYC document. The rules are in
 -- register_domain/services/g2p_register_domain_service_organisation.py.
 --
+-- The entity type is Bank for now; other types may be added later.
+--
 -- The record header (section 00) shows the ORG- ID, the status and its reason,
--- and the Partner ID the registry gives on approval (read-only).
+-- and below it the Partner ID the registry gives on approval (read-only).
+--
+-- The bank's first Bank Admin is entered in the same form (section 05, a
+-- section of the Staff register, whose master register is this one): the
+-- platform links that staff record to the organisation of the same submission,
+-- both are approved together, and the staff record's ORG- ID is filled in once
+-- the organisation has one (organisation_link.py). The admin's widget ids start
+-- with "admin_": the form keeps values by widget id, and the organisation's own
+-- email and phone widgets are "email" and "mobile_number".
 --
 -- Ids: register ...5b10, intake form ...5b11, intake form tab ...5b12, AWE
 -- bindings ...5b30 / ...5b31; section and tab ids start with "org_". The ORG- ID
@@ -116,20 +126,8 @@ $org$[
   "display_label": "Entity type",
   "options_source": [
    {
-    "label": "Commercial bank",
-    "value": "COMMERCIAL_BANK"
-   },
-   {
-    "label": "Microfinance institution",
-    "value": "MICROFINANCE_INSTITUTION"
-   },
-   {
-    "label": "Savings and credit cooperative (SACCO)",
-    "value": "SACCO"
-   },
-   {
-    "label": "Other",
-    "value": "OTHER"
+    "label": "Bank",
+    "value": "BANK"
    }
   ],
   "allowed_operators": [
@@ -253,7 +251,7 @@ $org${
        "widget": "text",
        "widget-id": "partner_id",
        "widget-type": "input",
-       "widget-label": "Partner ID (given on approval)",
+       "widget-label": "Partner ID",
        "widget-readonly": true,
        "widget-required": false,
        "widget-data-path": "8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10.partner_id"
@@ -265,7 +263,7 @@ $org${
     }
    ],
    "panel-id": "org_record_row",
-   "panel-orientation": "horizontal"
+   "panel-orientation": "vertical"
   }
  ],
  "section-id": "org_record",
@@ -349,20 +347,8 @@ $org${
         "type": "static",
         "options": [
          {
-          "label": "Commercial bank",
-          "value": "COMMERCIAL_BANK"
-         },
-         {
-          "label": "Microfinance institution",
-          "value": "MICROFINANCE_INSTITUTION"
-         },
-         {
-          "label": "Savings and credit cooperative (SACCO)",
-          "value": "SACCO"
-         },
-         {
-          "label": "Other",
-          "value": "OTHER"
+          "label": "Bank",
+          "value": "BANK"
          }
         ]
        }
@@ -371,7 +357,7 @@ $org${
        "widget": "text",
        "widget-id": "tin",
        "widget-type": "input",
-       "widget-label": "TIN (tax identification number)",
+       "widget-label": "TIN",
        "widget-required": true,
        "widget-data-path": "8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10.tin",
        "widget-data-validation": {
@@ -532,7 +518,7 @@ $org${
        "widget": "text",
        "widget-id": "gro_name",
        "widget-type": "input",
-       "widget-label": "Name",
+       "widget-label": "Grievance officer's name",
        "widget-required": true,
        "widget-data-path": "8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10.gro_name",
        "widget-data-validation": {
@@ -543,7 +529,7 @@ $org${
        "widget": "text",
        "widget-id": "gro_mobile",
        "widget-type": "input",
-       "widget-label": "Phone number",
+       "widget-label": "Grievance officer's phone number",
        "widget-required": true,
        "widget-data-path": "8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10.gro_mobile",
        "widget-data-validation": {
@@ -562,7 +548,7 @@ $org${
        "widget": "text",
        "widget-id": "ops_name",
        "widget-type": "input",
-       "widget-label": "Name",
+       "widget-label": "Operations contact's name",
        "widget-required": true,
        "widget-data-path": "8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10.ops_name",
        "widget-data-validation": {
@@ -573,7 +559,7 @@ $org${
        "widget": "text",
        "widget-id": "ops_mobile",
        "widget-type": "input",
-       "widget-label": "Phone number",
+       "widget-label": "Operations contact's phone number",
        "widget-required": true,
        "widget-data-path": "8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10.ops_mobile",
        "widget-data-validation": {
@@ -588,7 +574,7 @@ $org${
     }
    ],
    "panel-id": "org_contact_row",
-   "panel-orientation": "horizontal"
+   "panel-orientation": "vertical"
   }
  ],
  "section-id": "org_contact",
@@ -643,6 +629,187 @@ ON CONFLICT ("section_id") DO UPDATE SET
     "no_of_verifications_required" = EXCLUDED."no_of_verifications_required", "is_list" = EXCLUDED."is_list",
     "section_weightage" = EXCLUDED."section_weightage", "section_ui_schema" = EXCLUDED."section_ui_schema";
 
+-- The bank's first Bank Admin: a record of the Staff register, linked to the organisation of the
+-- same submission (the Staff register's master register is this one) and approved with it.
+INSERT INTO "public"."g2p_register_sections" ("register_id","section_id","section_register_id","is_core_section","section_mnemonic","section_description","documents_required","no_of_verifications_required","is_list","section_weightage","section_ui_schema","cr_auto_approve_for_bene_portal","cr_auto_approve_for_agent_portal","cr_auto_approve_for_staff_portal","cr_auto_approve_for_partner") VALUES
+('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','org_admin_section_05','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10',FALSE,'org_admin','First Bank Admin of the bank (a Staff register record)',FALSE,0,FALSE,0,
+$org${
+ "panels": [
+  {
+   "panels": [
+    {
+     "widgets": [
+      {
+       "widget": "text",
+       "widget-id": "admin_first_name",
+       "widget-type": "input",
+       "widget-label": "Name",
+       "widget-required": true,
+       "widget-data-path": "9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10.first_name",
+       "widget-data-validation": {
+        "pattern": "^[A-Za-z\\u1200-\\u137F][A-Za-z\\u1200-\\u137F\\s'-]*$",
+        "patternMessage": "Use letters (Latin or Ethiopic), spaces, hyphens and apostrophes only.",
+        "maxLength": 100
+       }
+      },
+      {
+       "widget": "text",
+       "widget-id": "admin_middle_name",
+       "widget-type": "input",
+       "widget-label": "Father's name",
+       "widget-required": true,
+       "widget-data-path": "9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10.middle_name",
+       "widget-data-validation": {
+        "pattern": "^[A-Za-z\\u1200-\\u137F][A-Za-z\\u1200-\\u137F\\s'-]*$",
+        "patternMessage": "Use letters (Latin or Ethiopic), spaces, hyphens and apostrophes only.",
+        "maxLength": 100
+       }
+      },
+      {
+       "widget": "text",
+       "widget-id": "admin_last_name",
+       "widget-type": "input",
+       "widget-label": "Grandfather's name",
+       "widget-required": false,
+       "widget-data-path": "9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10.last_name",
+       "widget-data-validation": {
+        "pattern": "^[A-Za-z\\u1200-\\u137F][A-Za-z\\u1200-\\u137F\\s'-]*$",
+        "patternMessage": "Use letters (Latin or Ethiopic), spaces, hyphens and apostrophes only.",
+        "maxLength": 100
+       }
+      }
+     ],
+     "panel-id": "panel_org_admin_name",
+     "panel-title": "Name",
+     "panel-orientation": "vertical"
+    },
+    {
+     "widgets": [
+      {
+       "widget": "select",
+       "widget-id": "admin_gender",
+       "widget-type": "input",
+       "widget-label": "Gender",
+       "widget-readonly": false,
+       "widget-required": true,
+       "widget-data-path": "9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10.gender",
+       "widget-data-source": {
+        "type": "api",
+        "method": "POST",
+        "params": {
+         "page_size": 500,
+         "attribute_id": "GENDER"
+        },
+        "service": "attributes",
+        "endpoint": "values",
+        "labelKey": "value_display",
+        "valueKey": "value_id"
+       }
+      },
+      {
+       "widget": "select",
+       "widget-id": "admin_language",
+       "widget-type": "input",
+       "widget-label": "Language",
+       "widget-readonly": false,
+       "widget-required": true,
+       "widget-data-path": "9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10.language",
+       "widget-data-source": {
+        "type": "static",
+        "options": [
+         {
+          "label": "English",
+          "value": "en"
+         },
+         {
+          "label": "Amharic",
+          "value": "am"
+         },
+         {
+          "label": "Swahili",
+          "value": "sw"
+         },
+         {
+          "label": "Oromo",
+          "value": "om"
+         },
+         {
+          "label": "Tigrinya",
+          "value": "ti"
+         }
+        ]
+       }
+      },
+      {
+       "widget": "select",
+       "widget-id": "admin_role",
+       "widget-type": "input",
+       "widget-label": "Role",
+       "widget-readonly": false,
+       "widget-required": true,
+       "widget-data-path": "9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10.role",
+       "widget-data-source": {
+        "type": "static",
+        "options": [
+         {
+          "label": "Bank Admin",
+          "value": "BANK_ADMIN"
+         }
+        ]
+       }
+      }
+     ],
+     "panel-id": "panel_org_admin_person",
+     "panel-title": "Person",
+     "panel-orientation": "vertical"
+    },
+    {
+     "widgets": [
+      {
+       "widget": "text",
+       "widget-id": "admin_email",
+       "widget-type": "input",
+       "widget-label": "Work email (the sign-in)",
+       "widget-required": true,
+       "widget-data-path": "9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10.email",
+       "widget-data-validation": {
+        "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+        "patternMessage": "Enter a valid email address."
+       }
+      },
+      {
+       "widget": "text",
+       "widget-id": "admin_mobile_number",
+       "widget-type": "input",
+       "widget-label": "Phone number",
+       "widget-required": true,
+       "widget-data-path": "9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10.mobile_number",
+       "widget-data-validation": {
+        "pattern": "^(\\+251|0)?[1-9][0-9]{8}$",
+        "patternMessage": "Enter an Ethiopian phone number, for example 0911234567."
+       }
+      }
+     ],
+     "panel-id": "panel_org_admin_contact",
+     "panel-title": "Contact",
+     "panel-orientation": "vertical"
+    }
+   ],
+   "panel-id": "org_admin_row",
+   "panel-orientation": "horizontal"
+  }
+ ],
+ "section-id": "org_admin",
+ "section-title": "Bank Admin",
+ "section-editable": true
+}$org$::jsonb,
+FALSE,FALSE,FALSE,FALSE)
+ON CONFLICT ("section_id") DO UPDATE SET
+    "is_core_section" = EXCLUDED."is_core_section", "section_mnemonic" = EXCLUDED."section_mnemonic",
+    "section_description" = EXCLUDED."section_description", "documents_required" = EXCLUDED."documents_required",
+    "no_of_verifications_required" = EXCLUDED."no_of_verifications_required", "is_list" = EXCLUDED."is_list",
+    "section_weightage" = EXCLUDED."section_weightage", "section_ui_schema" = EXCLUDED."section_ui_schema";
+
 -- 4. Record page: tab and its sections
 INSERT INTO "public"."g2p_register_ui_tabs" ("tab_id","register_id","tab_label","tab_order","is_active") VALUES
 ('org_details_tab','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','org_details',0,'TRUE')
@@ -672,7 +839,8 @@ INSERT INTO "public"."g2p_intake_form_ui_tab_sections" ("tab_section_id","tab_id
 ('org_intake_section_identity','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b12','org_identity_section_01',10),
 ('org_intake_section_address','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b12','org_address_section_02',15),
 ('org_intake_section_contact','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b12','org_contact_section_03',20),
-('org_intake_section_documents','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b12','org_documents_section_04',25)
+('org_intake_section_documents','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b12','org_documents_section_04',25),
+('org_intake_section_admin','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b12','org_admin_section_05',30)
 ON CONFLICT ("tab_section_id") DO UPDATE SET
     "tab_id" = EXCLUDED."tab_id", "section_id" = EXCLUDED."section_id", "section_order" = EXCLUDED."section_order";
 
@@ -693,7 +861,7 @@ UPDATE "public"."registry_languages"
 SET "domain_translation" = (COALESCE("domain_translation"::jsonb, '{}'::jsonb) ||
 $org${
  "organisation": "Organisations",
- "org_details": "Organisation details",
+ "org_details": "Details",
  "functional_record_id_organisation": "Organisation ID",
  "legal_name": "Legal name",
  "brand_name": "Brand name",
@@ -706,10 +874,7 @@ $org${
  "gro_mobile": "Grievance officer's phone number",
  "ops_name": "Operations contact",
  "ops_mobile": "Operations contact's phone number",
- "COMMERCIAL_BANK_organisation": "Commercial bank",
- "MICROFINANCE_INSTITUTION_organisation": "Microfinance institution",
- "SACCO_organisation": "Savings and credit cooperative (SACCO)",
- "OTHER_organisation": "Other"
+ "BANK_organisation": "Bank"
 }$org$::jsonb)::json
 WHERE "language_code" = 'en';
 
