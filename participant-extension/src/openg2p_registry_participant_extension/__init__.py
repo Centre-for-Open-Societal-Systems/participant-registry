@@ -31,6 +31,14 @@ if "openg2p_registry_celery_worker" in _sys.modules:
     from celery.signals import worker_ready as _worker_ready
 
     @_task_postrun.connect(weak=False)
+    def _organisation_link_after_task(sender=None, **_kwargs):
+        # A first Bank Admin entered with the bank gets the bank's ORG- ID once it has one (organisation_link.py).
+        from . import organisation_link
+
+        if getattr(sender, "name", "") in organisation_link.TRIGGER_TASKS:
+            organisation_link.run_quietly()
+
+    @_task_postrun.connect(weak=False)
     def _da_keycloak_users_after_task(sender=None, **_kwargs):
         from . import keycloak_users
 

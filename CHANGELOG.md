@@ -8,9 +8,18 @@ Notable changes to the Participant Registry, newest first, in the format of
 
 ### Added
 
+- A bank's first Bank Admin is entered in the Organisation registration form and approved with the bank: the Staff
+  register's master register is the Organisation register, so the platform links the admin to the organisation of
+  the same submission, and the worker fills in the admin's `ORG-` ID once the bank has one (`organisation_link.py`).
+- From testing: the entity type is just Bank for now; the Staff languages are A2C's (English, Amharic, Swahili, Oromo,
+  Tigrinya); the Staff register has no branch; the contact labels name the grievance officer and the operations
+  contact, and the contact groups are stacked so their labels show; the TIN label is "TIN"; the Partner ID sits below
+  the record header; the record tabs are labelled "Details"; Active again and Inactive are checked on change requests
+  only.
+- Local stack: the db-seed image builds from its own openg2p-data pin, and the old DA Keycloak worker is off.
 - The Staff register is the bank staff register: the people who act for an organisation, with A2C's fields for a team
   member (three names, gender, language, work email and phone), the organisation (an Active organisation's `ORG-`
-  ID, kept for life), the role (Bank Admin, Bank Agent, Bank Helpdesk), an optional branch and one woreda (required
+  ID, kept for life), the role (Bank Admin, Bank Agent, Bank Helpdesk) and one woreda (required
   for a Bank Agent). IDs are `PS-` and 10 digits; the register's ids and its AWE policies
   (`registry.intake_form.pstaff`, `registry.change_request.pstaff`) are its own. An organisation cannot be made
   Inactive while it has active staff. The Ministry fields (department, designation, reports to, Fayda ID, dates,

@@ -11,7 +11,10 @@ gender, language, and the role.
 
 * The organisation: the ORG- ID of an Active organisation of the Organisation
   register. It does not change once the person is registered: working for
-  another bank is a new staff record.
+  another bank is a new staff record. A bank's first Bank Admin is entered with
+  the bank, in the Organisation registration form: the record is linked to that
+  organisation (link_internal_record_id) and needs no ORG- ID yet; it is filled
+  in once the organisation has one (organisation_link.py).
 * The role: one of ROLES, inside that organisation.
 * The woreda: one woreda of Master Data, as the DA registry stores a place
   (the chain to the woreda, its names and its codes). Required for a Bank
@@ -60,11 +63,11 @@ PHONE_PATTERN = re.compile(r"^(\+251|0)?[1-9][0-9]{8}$")
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 ROLES = {"BANK_ADMIN": "Bank Admin", "BANK_AGENT": "Bank Agent", "BANK_HELPDESK": "Bank Helpdesk"}
-# The language A2C talks to the person in, as A2C's Language records name them.
-LANGUAGES = {"en": "English", "am": "Amharic", "om": "Afaan Oromo"}
+# The language A2C talks to the person in: A2C's languages, as its Invite Team Member dropdown names them
+# (oan_a2c/api/auth.py, _LANGUAGE_DISPLAY_NAMES).
+LANGUAGES = {"en": "English", "am": "Amharic", "sw": "Swahili", "om": "Oromo", "ti": "Tigrinya"}
 
 ORGANISATION_ID_PATTERN = re.compile(r"^ORG-[0-9]{10}$")
-BRANCH_MAX_LENGTH = 140
 
 STATUSES = ("ACTIVE", "INACTIVE")
 REASON_MAX_LENGTH = 200
@@ -112,6 +115,22 @@ async def stored_values(record_id: str, fields: list[str]) -> dict:
     return {}
 
 
+async def linked_organisation_status(internal_record_id: str) -> str | None:
+    """The record status of the organisation a staff record is linked to (its
+    internal record id); None when the Organisation register does not hold it
+    yet (an organisation still waiting for approval)."""
+    from openg2p_fastapi_common.context import dbengine
+
+    async with dbengine.get().connect() as conn:
+        row = (
+            await conn.execute(
+                text(f'SELECT "record_status" FROM "public"."{ORGANISATION_TABLE}" WHERE "internal_record_id"::text = :id'),
+                {"id": internal_record_id},
+            )
+        ).first()
+    return None if row is None else str(row[0])
+
+
 async def organisation_status(organisation_id: str) -> str | None:
     """The record status of the organisation with this ORG- ID, its active
     record first; None when the Organisation register has no such organisation."""
@@ -146,7 +165,6 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
             self._validate_email(record)
             self._validate_choice(record, "language", "Language", LANGUAGES)
             self._validate_choice(record, "role", "Role", ROLES)
-            self._validate_branch(record)
             self._validate_status(record)
             context = await self._condition_context(record, sections)
             self._fit_location(record, sections, context)
@@ -230,20 +248,6 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
         record[field] = value
 
     @staticmethod
-    def _validate_branch(record: dict) -> None:
-        if "branch" not in record:
-            return
-        value = _text(record, "branch")
-        if not value:
-            record["branch"] = None
-            return
-        if "\n" in value or "\r" in value:
-            validation_error("Branch: write it on one line, without line breaks.")
-        if len(value) > BRANCH_MAX_LENGTH:
-            validation_error(f"Branch: use {BRANCH_MAX_LENGTH} characters or fewer (this one has {len(value)}).")
-        record["branch"] = value
-
-    @staticmethod
     def _validate_status(record: dict) -> None:
         """The record header's status: ACTIVE or INACTIVE, written so; Inactive
         needs a reason."""
@@ -267,6 +271,7 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
             return
         value = _text(record, "organisation_id").upper()
         if not value:
+            # A first Bank Admin entered with the bank is linked to it instead (organisation_link.py).
             record["organisation_id"] = None
             return
         if not ORGANISATION_ID_PATTERN.match(value):
@@ -288,12 +293,21 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
 
     @staticmethod
     async def _active_again_needs_an_active_organisation(record: dict) -> None:
-        if _text(record, "record_status") != "ACTIVE" or record.get("organisation_id"):
+        """A change request that makes a person Active again (the record
+        header). A new record's ACTIVE is the column default, not a change."""
+        target = change_target.get()
+        if not target or _text(record, "record_status") != "ACTIVE" or record.get("organisation_id"):
             return
-        target = change_target.get() or str(record.get("internal_record_id") or "")
-        organisation_id = _text(await stored_values(target, ["organisation_id"]), "organisation_id") if target else ""
-        if organisation_id and await organisation_status(organisation_id) != "ACTIVE":
-            validation_error(f"Cannot make this staff member Active: their organisation {organisation_id} is not Active.")
+        stored = await stored_values(target, ["organisation_id", "link_internal_record_id"])
+        organisation_id = _text(stored, "organisation_id")
+        if organisation_id:
+            if await organisation_status(organisation_id) != "ACTIVE":
+                validation_error(
+                    f"Cannot make this staff member Active: their organisation {organisation_id} is not Active."
+                )
+        elif _text(stored, "link_internal_record_id"):
+            if await linked_organisation_status(_text(stored, "link_internal_record_id")) != "ACTIVE":
+                validation_error("Cannot make this staff member Active: their organisation is not Active.")
 
     @staticmethod
     async def _check_contacts_unique(record: dict) -> None:
@@ -379,6 +393,9 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
         if source and source not in INTERACTIVE_SOURCES:
             return
         seen = {**{k: v for k, v in (context or {}).items() if k not in record and not is_blank(v)}, **record}
+        if is_blank(seen.get("organisation_id")) and not is_blank(seen.get("link_internal_record_id")):
+            # Linked to its organisation (a first Bank Admin entered with the bank): the ORG- ID comes later.
+            seen["organisation_id"] = "linked"
         found = []
         for name, schema, is_list in sections:
             if is_list:
@@ -417,7 +434,7 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
     _NAME_KEYS = ("first_name", "middle_name", "last_name")
     _SEARCH_KEYS = (
         "functional_record_id", "first_name", "middle_name", "last_name", "mobile_number", "email",
-        "organisation_id", "role", "branch", "region_name", "zone_name", "woreda_name",
+        "organisation_id", "role", "region_name", "zone_name", "woreda_name",
     )
 
     @staticmethod

@@ -78,11 +78,10 @@ def refused(test: unittest.TestCase, record: dict, message: str, **kwargs) -> No
 class FormatTests(unittest.TestCase):
     def test_values_are_cleaned(self):
         record = validate({"first_name": "  Abebe ", "mobile_number": "0911 22 33 44", "email": "A@Coop.ET",
-                           "organisation_id": "org-1234567890", "role": "BANK_ADMIN", "branch": " Adama ",
-                           "language": "am"})
+                           "organisation_id": "org-1234567890", "role": "BANK_ADMIN", "language": "am"})
         self.assertEqual((record["first_name"], record["mobile_number"], record["email"]),
                          ("Abebe", "0911223344", "a@coop.et"))
-        self.assertEqual((record["organisation_id"], record["branch"]), (ORG, "Adama"))
+        self.assertEqual(record["organisation_id"], ORG)
 
     def test_names_phone_and_email(self):
         refused(self, {"first_name": "Abebe1"}, "Name: use letters")
@@ -92,11 +91,9 @@ class FormatTests(unittest.TestCase):
 
     def test_role_and_language_are_one_of_their_lists(self):
         refused(self, {"role": "SUPERVISOR"}, "Role: choose one of Bank Admin, Bank Agent, Bank Helpdesk.")
-        refused(self, {"language": "fr"}, "Language: choose one of English, Amharic, Afaan Oromo.")
-
-    def test_branch_is_one_line_of_at_most_140(self):
-        refused(self, {"branch": "a" * 141}, "Branch: use 140 characters or fewer")
-        refused(self, {"branch": "Adama\nNorth"}, "Branch: write it on one line")
+        refused(self, {"language": "fr"}, "Language: choose one of English, Amharic, Swahili, Oromo, Tigrinya.")
+        for code in ("en", "am", "sw", "om", "ti"):
+            validate({"language": code})
 
 
 class OrganisationTests(unittest.TestCase):
@@ -109,6 +106,22 @@ class OrganisationTests(unittest.TestCase):
     def test_an_unknown_or_inactive_organisation_is_refused(self):
         refused(self, {"organisation_id": ORG}, f"Organisation: {ORG} is not in the Organisation register.", organisations={})
         refused(self, {"organisation_id": ORG}, f"Organisation: {ORG} is not Active.", organisations={ORG: "INACTIVE"})
+
+    def test_a_first_bank_admin_linked_to_its_bank_needs_no_org_id_yet(self):
+        # Entered with the bank in the Organisation form: the whole row, as the platform checks it before submitting.
+        row = {"first_name": "Abebe", "organisation_id": None, "role": "BANK_ADMIN", "geo_lowest_level_value_id": None,
+               "link_internal_record_id": "org-intake-row"}
+        validate(dict(row), organisations={})
+        refused(self, {**row, "link_internal_record_id": None}, "fill in Organisation ID", organisations={})
+
+    def test_active_again_reads_the_linked_organisation(self):
+        record = {"record_status": "ACTIVE"}
+        stored = {"organisation_id": None, "link_internal_record_id": "org-1"}
+        with mock.patch.object(staff, "linked_organisation_status", mock.AsyncMock(return_value="INACTIVE")):
+            refused(self, dict(record), "Cannot make this staff member Active: their organisation is not Active.",
+                    stored=stored, target="rec-1")
+        with mock.patch.object(staff, "linked_organisation_status", mock.AsyncMock(return_value="ACTIVE")):
+            validate(dict(record), stored=stored, target="rec-1")
 
     def test_a_registered_person_keeps_their_organisation(self):
         other = "ORG-0000000002"
@@ -153,10 +166,14 @@ class StatusTests(unittest.TestCase):
         validate({"record_status": "INACTIVE", "record_status_reason": "Left the bank"})
 
     def test_active_again_needs_an_active_organisation(self):
-        refused(self, {"internal_record_id": "rec-1", "record_status": "ACTIVE"},
+        refused(self, {"record_status": "ACTIVE"},
                 f"Cannot make this staff member Active: their organisation {ORG} is not Active.",
-                organisations={ORG: "INACTIVE"}, stored={"organisation_id": ORG})
-        validate({"internal_record_id": "rec-1", "record_status": "ACTIVE"}, stored={"organisation_id": ORG})
+                organisations={ORG: "INACTIVE"}, stored={"organisation_id": ORG}, target="rec-1")
+        validate({"record_status": "ACTIVE"}, stored={"organisation_id": ORG}, target="rec-1")
+
+    def test_a_new_records_active_is_no_status_change(self):
+        # A new record carries the column default ACTIVE; its organisation may still be waiting for approval.
+        validate({"record_status": "ACTIVE", "link_internal_record_id": "org-intake-row"}, organisations={})
 
 
 class ChangeRequestTests(unittest.TestCase):
@@ -190,9 +207,9 @@ class TablesTests(unittest.TestCase):
         for model in (models.G2PRegisterStaff, models.G2PRegisterHistoryStaff, models.G2PIntakeFormStaff):
             with self.subTest(model.__name__):
                 columns = set(model.__table__.columns.keys())
-                self.assertLessEqual({"organisation_id", "role", "branch", "language", "email", "mobile_number",
+                self.assertLessEqual({"organisation_id", "role", "language", "email", "mobile_number",
                                       "woreda_code"}, columns)
-                self.assertFalse({"department", "position", "reports_to", "joined_date"} & columns)
+                self.assertFalse({"department", "position", "reports_to", "joined_date", "branch"} & columns)
         self.assertLessEqual({"organisation_id", "role", "language"}, set(schemas.G2PRegisterSchemaStaff.model_fields))
 
     def test_a_staff_id_starts_with_ps(self):

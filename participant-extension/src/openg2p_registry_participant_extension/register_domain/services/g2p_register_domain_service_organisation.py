@@ -62,13 +62,8 @@ TEXT_LABELS = {
     "address_line_1": "Street address",
 }
 
-# The form's dropdown; the label is what A2C shows for the entity type.
-ENTITY_TYPES = {
-    "COMMERCIAL_BANK": "Commercial bank",
-    "MICROFINANCE_INSTITUTION": "Microfinance institution",
-    "SACCO": "Savings and credit cooperative (SACCO)",
-    "OTHER": "Other",
-}
+# The form's dropdown: just Bank for now (decided 18 Dec 2026); other entity types may be added later.
+ENTITY_TYPES = {"BANK": "Bank"}
 
 TIN_PATTERN = re.compile(r"^[0-9]{9,10}$")
 POSTAL_CODE_PATTERN = re.compile(r"^[0-9]{4,6}$")
@@ -366,10 +361,12 @@ class G2PRegisterDomainServiceOrganisation(G2PRegisterDomainService):
     @staticmethod
     async def _active_again_keeps_the_tin_free(record: dict) -> None:
         """Active again is refused while another active organisation holds the
-        TIN: it was free for someone else while this one was Inactive."""
-        if _text(record, "record_status") != "ACTIVE" or record.get("tin"):
+        TIN: it was free for someone else while this one was Inactive. Only a
+        change request (the record header) makes a record Active again; a new
+        record's ACTIVE is the column default."""
+        record_id = change_target.get()
+        if not record_id or _text(record, "record_status") != "ACTIVE" or record.get("tin"):
             return
-        record_id = str(record.get("internal_record_id") or "")
         tin = (await stored_values(record_id, ["tin"])).get("tin") if record_id else None
         if not tin:
             return
@@ -383,9 +380,9 @@ class G2PRegisterDomainServiceOrganisation(G2PRegisterDomainService):
     async def _inactive_has_no_active_staff(record: dict) -> None:
         """An organisation is made Inactive once its staff are: an active staff
         member of an inactive organisation could still sign in."""
-        if _text(record, "record_status") != "INACTIVE":
+        record_id = change_target.get()
+        if not record_id or _text(record, "record_status") != "INACTIVE":
             return
-        record_id = change_target.get() or str(record.get("internal_record_id") or "")
         count = await active_staff_count(record_id) if record_id else 0
         if count:
             validation_error(

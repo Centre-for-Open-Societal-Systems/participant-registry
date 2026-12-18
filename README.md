@@ -21,7 +21,8 @@ promoted: [release](docs/release.md). What changed: [CHANGELOG.md](CHANGELOG.md)
 | Copy of da-registry `develop@d17b942`, renamed | Done |
 | DA register, its child registers (education, dependents), DA Services, DCI output, reporting views and sample loader removed | Done |
 | Organisation register (`ORG-` IDs): form, rules, unique TIN, its own approval policies | Done; file import and DCI output (A2C's sync) to do |
-| Staff register reshaped for bank staff (`PS-` IDs): organisation, role, woreda by role, its own approval policies | Done; no registry stage for A2C's submissions, the first Bank Admin approved with the bank, and a file import to do |
+| Staff register reshaped for bank staff (`PS-` IDs): organisation, role, woreda by role, its own approval policies | Done; no registry stage for A2C's submissions, an organisation picker and a file import to do |
+| A bank's first Bank Admin entered and approved with the bank | Done |
 | Keycloak worker: `partner` realm, staff ID and `partner_id` | To do; `keycloak_users.py` still reads the DA tables and is off unless switched on |
 | Partner Management and Consent Manager entries when a bank is approved | To do |
 | Staff API for A2C | To do |
@@ -90,8 +91,8 @@ approve it (`registry.intake_form.org`), and a change to it
 | Rules of the form | `register_domain/services/g2p_register_domain_service_organisation.py` |
 
 The fields are A2C's for a bank today, with A2C's rules, so A2C can take a bank
-from here: legal name, brand name, entity type (commercial bank, microfinance
-institution, SACCO, other), TIN (A2C's `bank_code`: 9 or 10 digits), website,
+from here: legal name, brand name, entity type (Bank for now; others may be
+added later), TIN (A2C's `bank_code`: 9 or 10 digits), website,
 logo, street address with the Master Data region down to the kebele and the
 postal code (4 to 6 digits), work email and phone, the grievance officer and the
 operations contact (name and phone each), and the KYC document. One active
@@ -102,11 +103,19 @@ Active again. The ID is `ORG-` and 10 digits, from the ID generator pool
 `organisation`. The Partner ID is shown read-only on the record page; the
 registry gives it on approval (to do), and a save never sets it.
 
+The bank's first Bank Admin is entered in the same form, in its own section:
+names, gender, language, work email and phone, with the role Bank Admin. That
+section saves into the Staff register, whose master register is the
+Organisation register, so the platform links the admin to the organisation of
+the same submission. One approval approves both. The admin gets a `PS-` ID, and
+the bank's `ORG-` ID once the bank has one (`organisation_link.py`, run by the
+worker after the ID tasks).
+
 ## The Staff register
 
 The people who act for an organisation: a bank's Bank Admins, Bank Agents and
 Bank Helpdesk users. A Bank Admin adds people from A2C, which submits them here;
-operators add a bank's first Bank Admin. The register started as da-registry's
+a bank's first Bank Admin is entered with the bank (see above). The register started as da-registry's
 Ministry Staff register and keeps its mnemonic, `Staff`, so its classes keep
 their names; its ids, IDs and approval policies are the Participant Registry's
 own.
@@ -120,9 +129,10 @@ own.
 
 The fields are A2C's for a team member, with the three names of a person: name,
 father's and grandfather's name, gender (Master Data `GENDER`), language
-(English, Amharic, Afaan Oromo), the work email (the sign-in) and phone, and the
-organisation (the `ORG-` ID of an Active organisation), the role (Bank Admin, Bank
-Agent, Bank Helpdesk), an optional branch and one woreda of Master Data. The
+(A2C's: English, Amharic, Swahili, Oromo, Tigrinya), the work email (the sign-in)
+and phone, and the organisation (the `ORG-` ID of an Active organisation, or the
+link to the bank it was entered with), the role (Bank Admin, Bank Agent, Bank
+Helpdesk) and one woreda of Master Data. The
 woreda is required for a Bank Agent, whom A2C finds for a lead by the farmer's
 woreda code, and optional for the other roles; a kebele is cut back to its
 woreda. The role and the woreda are one section of the form, because a change
@@ -134,8 +144,9 @@ is Active; an organisation cannot be made Inactive while it has active staff. Th
 Staff ID is `PS-` and 10 digits, from the ID generator pool `staff`.
 
 Decided and still to do: a person a Bank Admin adds from A2C needs no registry
-approval (the Bank Admin is the approver), and a bank's first Bank Admin is
-approved with the bank; until then both policies have two stages.
+approval (the Bank Admin is the approver); until then the Staff policies have
+two stages. On the Staff form the organisation is still typed as its `ORG-` ID;
+a picker is to come.
 
 The list page labels a field by register ("Staff ID", "Organisation ID")
 through one copied platform page,
