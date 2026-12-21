@@ -102,14 +102,24 @@ class CentralChartTests(unittest.TestCase):
         self.package()
         self.pin["sha256"] = "0" * 64
         with self.assertRaisesRegex(ValueError, "placeholder"):
-            chart.validate_pin(self.pin)
+            chart.url(self.pin)
+        with self.assertRaisesRegex(ValueError, "placeholder"):
+            chart.verify(self.path, self.pin)
+
+    def test_unpublished_chart_still_gives_the_pinned_values(self):
+        # Before oan-helm has an archive, a develop build installs the chart it packaged; only the values come from the pin.
+        self.package()
+        self.pin["version"], self.pin["sha256"] = "0.0.0", "0" * 64
+        self.assertTrue(chart.is_deployable(self.pin, "dev"))
+        with self.assertRaisesRegex(ValueError, "no chart archive is pinned yet"):
+            chart.url(self.pin)
 
     def test_values_url_must_name_the_chart_commit(self):
         self.package()
-        self.pin["values"] = {"path": "environments/dev/values/da.yaml", "sha256": "b" * 64,
-                              "url": BASE + "a" * 40 + "/environments/dev/values/da.yaml"}
+        self.pin["values"] = {"path": "environments/dev/values/participant-registry.yaml", "sha256": "b" * 64,
+                              "url": BASE + "a" * 40 + "/environments/dev/values/participant-registry.yaml"}
         self.assertEqual(chart.validate_pin(self.pin), self.pin)
-        self.pin["values"]["url"] = BASE + "c" * 40 + "/environments/dev/values/da.yaml"
+        self.pin["values"]["url"] = BASE + "c" * 40 + "/environments/dev/values/participant-registry.yaml"
         with self.assertRaisesRegex(ValueError, "pinned chart commit"):
             chart.validate_pin(self.pin)
 
@@ -138,9 +148,9 @@ class CentralChartTests(unittest.TestCase):
     def test_public_values_are_verified_and_read_from_cache(self):
         self.package()
         body = b"global:\n  registryHostname: example\n"
-        self.pin["values"] = {"path": "environments/dev/values/da.yaml", "sha256": hashlib.sha256(body).hexdigest()}
+        self.pin["values"] = {"path": "environments/dev/values/participant-registry.yaml", "sha256": hashlib.sha256(body).hexdigest()}
         cache = Path(self.temp.name) / "cache"
-        cached = cache / self.pin["values"]["sha256"] / "da.yaml"
+        cached = cache / self.pin["values"]["sha256"] / "participant-registry.yaml"
         cached.parent.mkdir(parents=True)
         cached.write_bytes(body)
         with patch.object(chart, "CENTRAL_CACHE", cache), \
@@ -150,9 +160,9 @@ class CentralChartTests(unittest.TestCase):
 
     def test_changed_public_values_are_rejected(self):
         self.package()
-        self.pin["values"] = {"path": "environments/dev/values/da.yaml", "sha256": hashlib.sha256(b"global: {}\n").hexdigest()}
+        self.pin["values"] = {"path": "environments/dev/values/participant-registry.yaml", "sha256": hashlib.sha256(b"global: {}\n").hexdigest()}
         cache = Path(self.temp.name) / "cache"
-        cached = cache / self.pin["values"]["sha256"] / "da.yaml"
+        cached = cache / self.pin["values"]["sha256"] / "participant-registry.yaml"
         cached.parent.mkdir(parents=True)
         cached.write_bytes(b"global: {changed: true}\n")
         with patch.object(chart, "CENTRAL_CACHE", cache), \
@@ -172,7 +182,7 @@ OLD_HOST = "minio-farmer.development.oanstaging.com"
 
 
 def public_values(csp, host=GARAGE):
-    """Public values as oan-helm's environments/dev/values/da.yaml shapes them."""
+    """Public values as oan-helm's environments/dev/values/participant-registry.yaml shapes them."""
     values = {"global": {"minioHost": host, "minioSecure": True}, "registry": {"staffUi": {"envVars": {}}}}
     if csp is not None:
         values["registry"]["staffUi"]["envVars"]["CSP_SRC_IMG"] = csp
@@ -209,9 +219,9 @@ class ImageCspTests(unittest.TestCase):
         pin = {"repository": BASE + "a" * 40 + "/repository/", "name": "openg2p-participant-registry", "version": "1.0.0-dev.17",
                "sha256": "c" * 64}
         body = yaml.safe_dump(public_values("'self' blob: data: https://" + OLD_HOST)).encode()
-        pin["values"] = {"path": "environments/dev/values/da.yaml", "sha256": hashlib.sha256(body).hexdigest()}
+        pin["values"] = {"path": "environments/dev/values/participant-registry.yaml", "sha256": hashlib.sha256(body).hexdigest()}
         with tempfile.TemporaryDirectory() as folder:
-            cached = Path(folder) / "cache" / pin["values"]["sha256"] / "da.yaml"
+            cached = Path(folder) / "cache" / pin["values"]["sha256"] / "participant-registry.yaml"
             cached.parent.mkdir(parents=True)
             cached.write_bytes(body)
             out = Path(folder) / "out.yaml"
@@ -223,12 +233,14 @@ class ImageCspTests(unittest.TestCase):
 
 
 class CommittedProfileTests(unittest.TestCase):
-    def test_profile_targets_the_live_da_release(self):
+    def test_profile_targets_the_participant_registry_release(self):
         pin = committed_pin()
         self.assertEqual(pin["name"], "openg2p-participant-registry")
-        self.assertEqual(pin["version"], "1.0.0-dev.24")
+        # No participant-registry archive is in oan-helm yet: the archive stays unpinned until one is released.
+        self.assertEqual(pin["version"], "0.0.0")
+        self.assertEqual(pin["sha256"], "0" * 64)
         self.assertEqual((pin["release"], pin["namespace"], pin["environment"]), ("participant-reg", "participant-registry", "dev"))
-        self.assertEqual(pin["values"]["path"], "environments/dev/values/da.yaml")
+        self.assertEqual(pin["values"]["path"], "environments/dev/values/participant-registry.yaml")
 
     def test_values_url_names_the_chart_commit(self):
         pin = committed_pin()

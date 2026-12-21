@@ -32,4 +32,4 @@ python3 "$WORK/oan-helm/scripts/ci/package_chart.py" \
   --source-repository Centre-for-Open-Societal-Systems/participant-registry \
   --source-commit "$(git rev-parse HEAD)" --subject "$(git log -1 --pretty=%s)" \
   --release participant-reg --namespace participant-registry \
-  --overlay environments/dev/values/da.yaml --branch "$BRANCH_NAME"
+  --overlay environments/dev/values/participant-registry.yaml --branch "$BRANCH_NAME"

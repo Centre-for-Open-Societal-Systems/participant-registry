@@ -197,7 +197,7 @@ class BumpPinTests(unittest.TestCase):
             "releases/current.yaml": b"charts:\n  openg2p-participant-registry: 1.0.0-dev.21\n  openg2p-farmer-registry: 1.0.0-dev.20\n",
             "repository/openg2p-participant-registry-1.0.0-dev.21.tgz": self.archive,
             "repository/SHA256SUMS": ("%s  openg2p-participant-registry-1.0.0-dev.21.tgz\n" % self.digest).encode(),
-            "environments/dev/values/da.yaml": b"registry: {}\n",
+            "environments/dev/values/participant-registry.yaml": b"registry: {}\n",
         }
 
     def fetch(self, uri):
@@ -265,6 +265,13 @@ class ProposePinTests(unittest.TestCase):
         self.bump.ROOT = self.root
         self.old = json.loads(self.bump.PROFILE.read_text(encoding="utf-8"))
         self.pinned = self.old["registry"]
+        if self.pinned["version"] == "0.0.0":
+            # Until oan-helm has released a participant-registry chart the committed pin has none; start from a released one.
+            self.pinned.update(version="1.0.0-dev.24", sha256="d" * 64)
+            self.bump.PROFILE.write_text(json.dumps(self.old), encoding="utf-8")
+            test_file = self.root / "test/test_oan_chart.py"
+            test_file.write_text(test_file.read_text(encoding="utf-8").replace(
+                'self.assertEqual(pin["version"], "0.0.0")', 'self.assertEqual(pin["version"], "1.0.0-dev.24")'), encoding="utf-8")
         self.files = {}
 
     def publish(self, version, app, values=b"registry: {}\n"):
@@ -274,7 +281,7 @@ class ProposePinTests(unittest.TestCase):
             "releases/current.yaml": ("charts:\n  openg2p-participant-registry: %s\n" % version).encode(),
             "repository/" + name: archive,
             "repository/SHA256SUMS": ("%s  %s\n" % (hashlib.sha256(archive).hexdigest(), name)).encode(),
-            "environments/dev/values/da.yaml": values,
+            "environments/dev/values/participant-registry.yaml": values,
         }
         return hashlib.sha256(archive).hexdigest()
 
@@ -307,7 +314,7 @@ class ProposePinTests(unittest.TestCase):
     def test_same_chart_and_values_is_up_to_date(self):
         digest = self.publish(self.pinned["version"], self.pinned["platformVersion"])
         self.pinned["sha256"] = digest                      # as if the archive were the pinned one
-        self.pinned["values"]["sha256"] = hashlib.sha256(self.files["environments/dev/values/da.yaml"]).hexdigest()
+        self.pinned["values"]["sha256"] = hashlib.sha256(self.files["environments/dev/values/participant-registry.yaml"]).hexdigest()
         new, why = self.propose()
         self.assertIsNone(new)
         self.assertIn("up to date", why)

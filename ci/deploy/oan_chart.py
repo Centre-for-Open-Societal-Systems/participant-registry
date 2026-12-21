@@ -42,14 +42,8 @@ def profiles():
 def validate_pin(pin):
     if not re.fullmatch(r"https://raw\.githubusercontent\.com/Centre-for-Open-Societal-Systems/oan-helm/[0-9a-f]{40}/repository/(?:staging/)?",pin["repository"]):
         raise ValueError("Central chart URL must pin an immutable COSS oan-helm commit")
-    if set(pin["repository"].split("/oan-helm/")[1].split("/")[0]) == {"0"} or set(pin["sha256"]) == {"0"}:
+    if set(pin["repository"].split("/oan-helm/")[1].split("/")[0]) == {"0"}:
         raise ValueError("Central chart pin is still a placeholder: fill in the release commit and SHA-256 from the oan-helm release")
-    if not re.fullmatch(r"[0-9a-f]{64}",pin["sha256"]):
-        raise ValueError("Missing central chart SHA-256")
-    if not re.fullmatch(r"[a-z0-9-]+",pin["name"]) or not re.fullmatch(r"\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?",pin["version"]):
-        raise ValueError("Invalid central chart identity/version")
-    if pin["version"].startswith("0.0.0"):
-        raise ValueError("Placeholder chart version is forbidden")
     # Values are fetched from the chart commit; a separate url that names another commit is never read.
     # No str.removesuffix here: the deploy node runs a Python older than 3.9.
     values = pin.get("values") or {}
@@ -57,12 +51,25 @@ def validate_pin(pin):
         raise ValueError("Central public-values url must be the file at the pinned chart commit")
     return pin
 
-def url(pin):
+def validate_chart(pin):
+    """The pinned archive itself. Only a deploy by hand and prod read it: a develop build installs the chart it packaged,
+    so the dev pin may leave the archive unpublished (version 0.0.0, SHA-256 all zeros) while its values are pinned."""
     validate_pin(pin)
+    if set(pin["sha256"]) == {"0"} or pin["version"].startswith("0.0.0"):
+        raise ValueError("Central chart pin is still a placeholder: no chart archive is pinned yet (a develop build installs the "
+                         "chart it packaged); fill in the release commit, version and SHA-256 from the oan-helm release")
+    if not re.fullmatch(r"[0-9a-f]{64}",pin["sha256"]):
+        raise ValueError("Missing central chart SHA-256")
+    if not re.fullmatch(r"[a-z0-9-]+",pin["name"]) or not re.fullmatch(r"\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?",pin["version"]):
+        raise ValueError("Invalid central chart identity/version")
+    return pin
+
+def url(pin):
+    validate_chart(pin)
     return pin["repository"] + pin["name"] + "-" + pin["version"] + ".tgz"
 
 def verify(path, pin):
-    validate_pin(pin)
+    validate_chart(pin)
     if hashlib.sha256(Path(path).read_bytes()).hexdigest() != pin["sha256"]:
         raise ValueError("Central chart checksum mismatch")
     with tarfile.open(path,"r:gz") as archive:
@@ -207,7 +214,7 @@ def prod_hosts_check(pin):
 
 def validate_prod(pin):
     """The prod pin: an rc of oan-helm's staging channel, ATI's values and cluster, and the releases it may upgrade."""
-    validate_pin(pin)
+    validate_chart(pin)
     if not pin["repository"].endswith("/repository/staging/"):
         raise ValueError("Prod must pin a chart of oan-helm's staging channel (repository/staging/)")
     if not re.fullmatch(PROD_VERSION, pin["version"]):

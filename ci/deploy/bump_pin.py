@@ -39,7 +39,7 @@ GIT = "https://github.com/Centre-for-Open-Societal-Systems/oan-helm.git"
 RAW = "https://raw.githubusercontent.com/Centre-for-Open-Societal-Systems/oan-helm/"
 ROLE = "registry"
 CHART = "openg2p-participant-registry"
-VALUES_PATH = "environments/dev/values/da.yaml"
+VALUES_PATH = "environments/dev/values/participant-registry.yaml"
 LIMIT = 32 * 1024 * 1024
 
 
