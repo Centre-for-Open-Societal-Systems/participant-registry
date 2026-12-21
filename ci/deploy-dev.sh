@@ -3,7 +3,7 @@
 #
 # The "Deploy to Development" stage of ci/pipelines/dev.groovy runs this on an oan-ci-deploy agent
 # with the participant-registry-newdev-kubeconfig credential (DEV_KUBECONFIG_CRED_ID), against the release
-# participant-registry in the namespace participant-registry. A deploy by hand is the same command:
+# participant-reg in the namespace participant-registry. A deploy by hand is the same command:
 #
 #   KUBECONFIG=<kubeconfig> AWS_ACCOUNT_ID=<id> ./ci/deploy-dev.sh <12-char-commit-sha>
 #

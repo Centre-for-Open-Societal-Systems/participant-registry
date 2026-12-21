@@ -31,5 +31,5 @@ python3 "$WORK/oan-helm/scripts/ci/package_chart.py" \
   --chart helm/openg2p-participant-registry --images "$WORK/images.tsv" --output built-chart \
   --source-repository Centre-for-Open-Societal-Systems/participant-registry \
   --source-commit "$(git rev-parse HEAD)" --subject "$(git log -1 --pretty=%s)" \
-  --release participant-registry --namespace participant-registry \
+  --release participant-reg --namespace participant-registry \
   --overlay environments/dev/values/da.yaml --branch "$BRANCH_NAME"

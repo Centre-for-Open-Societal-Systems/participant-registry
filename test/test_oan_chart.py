@@ -29,7 +29,7 @@ class CentralChartTests(unittest.TestCase):
         self.path = Path(self.temp.name) / "package.tgz"
         self.pin = {"repository": BASE + "a" * 40 + "/repository/",
                     "name": "openg2p-participant-registry", "version": "1.0.0-dev.17", "platformVersion": "1.2.2-rc.614",
-                    "promotionReady": True, "environment": "dev", "namespace": "participant-registry", "release": "participant-registry"}
+                    "promotionReady": True, "environment": "dev", "namespace": "participant-registry", "release": "participant-reg"}
 
     def package(self, *, child_version="1.2.2-rc.614", name=None, gate=False):
         info = {"name": name or self.pin["name"], "version": self.pin["version"], "appVersion": self.pin["platformVersion"],
@@ -227,7 +227,7 @@ class CommittedProfileTests(unittest.TestCase):
         pin = committed_pin()
         self.assertEqual(pin["name"], "openg2p-participant-registry")
         self.assertEqual(pin["version"], "1.0.0-dev.24")
-        self.assertEqual((pin["release"], pin["namespace"], pin["environment"]), ("participant-registry", "participant-registry", "dev"))
+        self.assertEqual((pin["release"], pin["namespace"], pin["environment"]), ("participant-reg", "participant-registry", "dev"))
         self.assertEqual(pin["values"]["path"], "environments/dev/values/da.yaml")
 
     def test_values_url_names_the_chart_commit(self):

@@ -2,7 +2,7 @@
 //
 // Every branch: build the five images and push them to ECR.
 // develop:      package helm/openg2p-participant-registry with these images, deploy that archive to the dev
-//               cluster (an upgrade of the existing release `participant-registry` in namespace `participant-registry`
+//               cluster (an upgrade of the existing release `participant-reg` in namespace `participant-registry`
 //               with the public values pinned in ci/deploy/oan-chart.json and `--reset-values`; never
 //               an install or an uninstall), then publish the same archive to repository/develop/ of
 //               oan-helm. If the upgrade or the rollout fails, diagnostics are saved, the release is

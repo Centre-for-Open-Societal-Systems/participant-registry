@@ -13,12 +13,12 @@ moving branch URL and no `--reuse-values`.
 | `name`, `version` | chart `openg2p-participant-registry` and its release version |
 | `sha256` | SHA-256 of the chart archive `openg2p-participant-registry-<version>.tgz` |
 | `values.path`, `values.sha256`, `values.url` | public values `environments/dev/values/da.yaml` at the same commit, its SHA-256 and its URL (the URL must be the file at the `repository` commit) |
-| `release`, `namespace` | the existing release `participant-registry` in namespace `participant-registry` |
+| `release`, `namespace` | the existing release `participant-reg` in namespace `participant-registry` |
 | `platformVersion` | registry-platform version of the chart's `openg2p-registry` dependency; must equal the images' `RP_VERSION` |
 
 ## Production pin
 
-`oan-chart-prod.json` pins what production (ATI's oan-cluster, release `participant-registry`, namespace `participant-registry`) runs:
+`oan-chart-prod.json` pins what production (ATI's oan-cluster, release `participant-reg`, namespace `participant-registry`) runs:
 an rc of oan-helm's `repository/staging/` at a full commit with its SHA-256, ATI's values
 (`environments/ati/values/{domain,hosts/da,da}.yaml`) and `install/hosts-check.sh` at one oan-helm commit with their
 SHA-256, the versions production may be upgraded from (`upgradeFrom`), and the kubeconfig credential and API server.

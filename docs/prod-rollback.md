@@ -1,6 +1,6 @@
 # Production rollback
 
-Production is release `participant-registry` in namespace `participant-registry` on ATI's oan-cluster, deployed by the operator actions
+Production is release `participant-reg` in namespace `participant-registry` on ATI's oan-cluster, deployed by the operator actions
 on `main` ([deployment](deployment.md#production)). This page is what to do before `prod-deploy`, and when a release
 has to go back.
 
