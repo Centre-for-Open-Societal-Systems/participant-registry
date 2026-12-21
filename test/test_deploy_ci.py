@@ -27,7 +27,8 @@ case "$1" in
             printf '{"info":{"status":"%s"},"version":9}\\n' "${RELEASE_STATUS:-deployed}" ;;
   template) echo "kind: ConfigMap" ;;
   get)      echo "registry: {}" ;;
-  history)  case " $* " in *" json "*) echo "${HISTORY_JSON}" ;; *) echo "REVISION STATUS" ;; esac ;;
+  history)  if [ -n "${STATUS_ERR:-}" ]; then echo "Error: ${STATUS_ERR}" >&2; exit 1; fi
+            case " $* " in *" json "*) echo "${HISTORY_JSON}" ;; *) echo "REVISION STATUS" ;; esac ;;
   upgrade)  exit "${UPGRADE_RC:-0}" ;;
   rollback) exit "${ROLLBACK_RC:-0}" ;;
 esac
