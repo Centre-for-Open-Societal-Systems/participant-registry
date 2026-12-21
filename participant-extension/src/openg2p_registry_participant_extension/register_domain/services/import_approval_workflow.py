@@ -29,6 +29,7 @@ import logging
 from openg2p_registry_core.services.g2p_awe_integration_service import G2PAweIntegrationService
 from sqlalchemy import text
 
+from .admin_app_context import AdminAppContextMixin
 from .awe_service_token import ServiceTokenUnavailable, get_service_token
 from .component_registration import register_ahead_of_platform
 
@@ -60,7 +61,10 @@ async def _is_da_register(session, register_id: str) -> bool:
     return mnemonic in REGISTERS
 
 
-class DAAweIntegrationService(G2PAweIntegrationService):
+class DAAweIntegrationService(AdminAppContextMixin, G2PAweIntegrationService):
+    """Imports opened with a service token (above), and every request's context says whether an admin app
+    sent it (admin_app_context.py)."""
+
     async def start_intake_submission_workflow(self, session, submission, *args, **kwargs):
         if not (is_unattended(submission, kwargs.get("bearer_token")) and await _is_da_register(
             session, submission.register_id

@@ -133,9 +133,18 @@ When a staff member's role changes (a change request in the registry), the
 next run takes from the account the roles of the old role that the new one does
 not have, and gives those of the new one. The person gets them at their next
 sign-in. A failure is recorded in `account_error` and tried again after 15
-minutes. A change of name or email is not carried to Keycloak. A person who
-moves to another bank gets a new staff record, so an account's `partner_id`
-never changes.
+minutes. A person who moves to another bank gets a new staff record, so an
+account's `partner_id` never changes.
+
+## A changed name
+
+A change of name in the register (an operator's change request, or a Bank
+Admin's from A2C) is carried to the account the same way: the next run sets its
+first name and last name again (the first name, and the father's and
+grandfather's names). A2C reads the name from the token, so the person sees it
+at their next sign-in. The name the account holds is kept in `name_given`; an
+account made before that column existed takes its record's name at the first
+run, and only a later change is carried. A change of email is not carried.
 
 ## What an administrator sets up once
 
@@ -246,8 +255,8 @@ WHERE d.record_status = 'ACTIVE' AND d.functional_record_id NOT LIKE 'TEMP-%' AN
 
 ## Not covered
 
-- A later change of name or email in the register is not carried to the
-  account (a change of role is: "A changed role").
+- A later change of email in the register is not carried to the account (a
+  change of role or name is: "A changed role", "A changed name").
 - The email of a person who is inactive is free for a new person in the register, but their disabled
   account still holds it in Keycloak: the new person's account then fails with `already belongs to another
   record`. Change the email on the old account in Keycloak, or use another email.

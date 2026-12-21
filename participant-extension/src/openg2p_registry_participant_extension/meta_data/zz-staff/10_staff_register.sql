@@ -20,15 +20,18 @@
 -- the fields of one section only. The rules are in
 -- register_domain/services/g2p_register_domain_service_staff.py.
 --
--- Ids: register ...6c10, intake form ...6c11, intake form tab ...6c12, AWE
--- bindings ...6c30 / ...6c31; section and tab ids start with "staff_". The Staff
+-- Ids: register ...6c10, intake form ...6c11, intake form tab ...6c12, the
+-- admin apps' intake form ...6c13 and its tab ...6c14, AWE bindings ...6c30 to
+-- ...6c32; section and tab ids start with "staff_". The Staff
 -- ID ("PS-" and 10 digits) comes from the ID generator pool "staff"
 -- (id-generator.yaml / registry.idgenerator in the Helm values) and
 -- register_domain/id_generator.
 --
--- Approval: adding a staff member and changing one each have a policy of their
--- own, registry.intake_form.pstaff and registry.change_request.pstaff, two
--- stages each (awe_meta_data/70_staff_approval.sql).
+-- Approval (awe_meta_data/70_staff_approval.sql): an operator adding a person,
+-- registry.intake_form.pstaff, two stages; an admin app (A2C) adding one on its
+-- own form, registry.intake_form.pstaff_admin, no stage; a change,
+-- registry.change_request.pstaff, two stages, skipped when an admin app sends
+-- it (register_domain/services/admin_apps.py).
 
 -- 1. Register definition
 INSERT INTO "public"."g2p_register_definitions" ("register_id","register_mnemonic","register_subject","register_description","master_register_id","register_rank","functional_id_generation_required","register_purpose","program_id","program_mnemonic","register_icon","has_image","dedup_is_enabled","dedup_threshold_score","completion_score_required","outgest_applicable","requires_registrant_authentication","registrant_authentication_validity_days","registrant_re_auth_warning_days_before") VALUES
@@ -608,10 +611,33 @@ INSERT INTO "public"."g2p_intake_form_ui_tab_sections" ("tab_section_id","tab_id
 ON CONFLICT ("tab_section_id") DO UPDATE SET
     "tab_id" = EXCLUDED."tab_id", "section_id" = EXCLUDED."section_id", "section_order" = EXCLUDED."section_order";
 
--- 6. Approval: the register's own two policies (awe_meta_data/70_staff_approval.sql)
+-- 5b. The intake form of admin apps: a person added by an organisation's admin
+-- in an app that acts for them (A2C first), with the same sections. Its policy
+-- skips the approval stage, because the admin is the approver; only an admin
+-- app's service account may send it (register_domain/services/admin_apps.py).
+-- It is listed in the staff portal too, where finalizing it is refused.
+INSERT INTO "public"."g2p_intake_form_definitions" ("form_id","register_id","form_mnemonic","form_description","number_of_verifications","used_only_in_ingestion_pipeline") VALUES
+('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c13','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10','Staff added by an organisation admin','Staff added by an organisation''s admin in an app that acts for them (A2C); not for the staff portal',1,'FALSE')
+ON CONFLICT ("form_id") DO UPDATE SET
+    "form_mnemonic" = EXCLUDED."form_mnemonic", "form_description" = EXCLUDED."form_description",
+    "number_of_verifications" = EXCLUDED."number_of_verifications";
+
+INSERT INTO "public"."g2p_intake_form_ui_tabs" ("tab_id","form_id","tab_label","tab_order") VALUES
+('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c14','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c13','Staff added by an organisation admin',1)
+ON CONFLICT ("tab_id") DO UPDATE SET "tab_label" = EXCLUDED."tab_label", "tab_order" = EXCLUDED."tab_order";
+
+INSERT INTO "public"."g2p_intake_form_ui_tab_sections" ("tab_section_id","tab_id","section_id","section_order") VALUES
+('staff_admin_intake_section_identity','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c14','staff_identity_section_01',10),
+('staff_admin_intake_section_contact','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c14','staff_contact_section_02',15),
+('staff_admin_intake_section_bank','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c14','staff_bank_section_03',20)
+ON CONFLICT ("tab_section_id") DO UPDATE SET
+    "tab_id" = EXCLUDED."tab_id", "section_id" = EXCLUDED."section_id", "section_order" = EXCLUDED."section_order";
+
+-- 6. Approval: the register's own policies (awe_meta_data/70_staff_approval.sql)
 INSERT INTO "public"."g2p_registry_awe_policy_configurations" ("awe_policy_config_id","policy_scope","register_id","intake_form_id","section_id","policy_type","policy_key","context_field_names") VALUES
 ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c30','REGISTER','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10','','','registry.change_request','registry.change_request.pstaff',NULL),
-('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c31','INTAKE_FORM','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c11','','registry.intake_form','registry.intake_form.pstaff',NULL)
+('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c31','INTAKE_FORM','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c11','','registry.intake_form','registry.intake_form.pstaff',NULL),
+('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c32','INTAKE_FORM','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c13','','registry.intake_form','registry.intake_form.pstaff_admin',NULL)
 ON CONFLICT ("awe_policy_config_id") DO UPDATE SET
     "policy_scope" = EXCLUDED."policy_scope", "register_id" = EXCLUDED."register_id",
     "intake_form_id" = EXCLUDED."intake_form_id", "section_id" = EXCLUDED."section_id",

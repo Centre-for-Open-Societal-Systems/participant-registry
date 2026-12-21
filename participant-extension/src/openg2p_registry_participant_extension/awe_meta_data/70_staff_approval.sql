@@ -1,12 +1,23 @@
 -- Staff register: approval of adding a staff member and of a change to one (AWE).
 --
--- Two stages each: First approval, then Second approval, each completed by any
--- one of its approvers (mode 'any-n', one decision). The Staff register names
--- both policies in meta_data/zz-staff/10_staff_register.sql.
+-- Three policies; the Staff register names them in
+-- meta_data/zz-staff/10_staff_register.sql:
 --
--- Decided, not here yet: a staff member a Bank Admin adds from A2C needs no
--- registry approval (the Bank Admin is the approver; skip_if for A2C's service
--- account), and a bank's first Bank Admin is approved with the organisation.
+-- * registry.intake_form.pstaff: a person an operator adds in the staff portal.
+--   Two stages, First approval then Second approval, each completed by any one
+--   of its approvers (mode 'any-n', one decision).
+-- * registry.intake_form.pstaff_admin: a person an organisation's admin adds in
+--   an app that acts for them (A2C), on its own intake form. The admin is the
+--   approver, so its one stage is always skipped (skip_if always true): the
+--   workflow engine approves the request when it is opened.
+-- * registry.change_request.pstaff: a change to a person. Two stages, both
+--   skipped when the change comes from an admin app: the registry puts
+--   "submitted_by_admin_app" in the request's context
+--   (register_domain/services/admin_app_context.py). An operator's change has
+--   both stages.
+--
+-- A bank's first Bank Admin is entered with the bank and approved with it (the
+-- Organisation registration form, 60_organisation_approval.sql).
 --
 -- Two different people approve: Stage 1 = alex.carter, Stage 2 = nina.patel,
 -- plus admin on both. These are the platform's example users; an environment's
@@ -18,12 +29,18 @@
 -- "pstaff", since da-registry's Staff register already has
 -- registry.change_request.staff), so this seed never touches another registry's
 -- policies in the shared AWE.
--- Ids: policies ...6c40 (adding) and ...6c50 (change); stages ...6c41 / ...6c42
--- and ...6c51 / ...6c52; approver rules ...6c43 to ...6c46 and ...6c53 to ...6c56.
+-- Ids: policies ...6c40 (adding), ...6c50 (change) and ...6c60 (adding by an
+-- admin app); stages ...6c41 / ...6c42, ...6c51 / ...6c52 and ...6c61; approver
+-- rules ...6c43 to ...6c46, ...6c53 to ...6c56 and ...6c63 / ...6c64.
+--
+-- skip_if is written by this seed on every run, like the stages' mode: a stage
+-- skip edited in the AWE admin portal is put back to this file's on the next
+-- deployment.
 WITH v("id","policy_key","version","name","description","status","artifact_type",
        "created_by","forbid_self_approval","forbid_repeat_approvers") AS (VALUES
     ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c40', 'registry.intake_form.pstaff', 1, 'Approval of new staff', NULL::text, 'active', 'registry.intake_form', 'seed', FALSE, FALSE),
-    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c50', 'registry.change_request.pstaff', 1, 'Approval of staff changes', NULL::text, 'active', 'registry.change_request', 'seed', FALSE, FALSE)
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c50', 'registry.change_request.pstaff', 1, 'Approval of staff changes', NULL::text, 'active', 'registry.change_request', 'seed', FALSE, FALSE),
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c60', 'registry.intake_form.pstaff_admin', 1, 'Staff added by an organisation admin', NULL::text, 'active', 'registry.intake_form', 'seed', FALSE, FALSE)
 ),
 inserted AS (
     INSERT INTO "public"."approval_policy" (
@@ -61,8 +78,9 @@ SELECT v."id", v."policy_id", v."stage_order"::int, v."name", v."mode",
 FROM (VALUES
     ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c41', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c40', 1, 'First approval', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW()),
     ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c42', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c40', 2, 'Second approval', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW()),
-    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c51', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c50', 1, 'First approval', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW()),
-    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c52', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c50', 2, 'Second approval', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW())
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c51', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c50', 1, 'First approval', 'any-n', 1, NULL, NULL, '{"==": [{"var": "submitted_by_admin_app"}, true]}', 'block', NULL, 'null', NOW(), NOW()),
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c52', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c50', 2, 'Second approval', 'any-n', 1, NULL, NULL, '{"==": [{"var": "submitted_by_admin_app"}, true]}', 'block', NULL, 'null', NOW(), NOW()),
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c61', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c60', 1, 'Approved by the organisation admin', 'any-n', 1, NULL, NULL, '{"==": [1, 1]}', 'block', NULL, 'null', NOW(), NOW())
 ) AS v("id","policy_id","stage_order","name","mode","mode_value","sla_hours",
         "parallel_group","skip_if","on_empty","on_breach","escalation_rules_json",
         "created_at","updated_at")
@@ -83,7 +101,9 @@ FROM (VALUES
     ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c43', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c41', 'user', '{"user_id": "alex.carter"}', 'approver', 'FALSE', NOW(), NOW()),
     ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c45', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c42', 'user', '{"user_id": "nina.patel"}', 'approver', 'FALSE', NOW(), NOW()),
     ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c53', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c51', 'user', '{"user_id": "alex.carter"}', 'approver', 'FALSE', NOW(), NOW()),
-    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c55', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c52', 'user', '{"user_id": "nina.patel"}', 'approver', 'FALSE', NOW(), NOW())
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c55', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c52', 'user', '{"user_id": "nina.patel"}', 'approver', 'FALSE', NOW(), NOW()),
+    -- the admin-app stage is always skipped; a stage still names an approver, as da-registry's skipped stages do
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c63', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c61', 'user', '{"user_id": "nina.patel"}', 'approver', 'FALSE', NOW(), NOW())
 ) AS v("id","stage_id","rule_type","rule_value","kind","required","created_at","updated_at")
 WHERE EXISTS (SELECT 1 FROM "public"."approval_stage" s WHERE s.id = v."stage_id")
   -- only a stage that has no approver yet: an environment's own approvers are not added to or replaced
@@ -99,7 +119,8 @@ FROM (VALUES
     ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c44', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c41'),
     ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c46', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c42'),
     ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c54', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c51'),
-    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c56', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c52')
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c56', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c52'),
+    ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c64', '9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c61')
 ) AS v("id","stage_id")
 WHERE EXISTS (SELECT 1 FROM "public"."approval_stage" s WHERE s.id = v."stage_id")
 ON CONFLICT ("id") DO NOTHING;

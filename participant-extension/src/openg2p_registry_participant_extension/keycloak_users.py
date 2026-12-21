@@ -40,8 +40,9 @@ reason: two people in the register share an email, and one of them must be
 corrected.
 
 A later change of role is carried to the account: the roles of the old role
-are taken away and those of the new one given (follow_roles). The person gets
-them at their next sign-in. A change of name or email is not carried. A person
+are taken away and those of the new one given (follow_roles). So is a change
+of name: the account's first and last name are set again (follow_names). The
+person gets both at their next sign-in. A change of email is not carried. A person
 moving to another bank gets a new staff record, so the partner_id never
 changes on an account.
 
@@ -147,7 +148,8 @@ CREATE_TABLE = f"""
         account_closed BOOLEAN NOT NULL DEFAULT false,
         account_error TEXT,
         account_at TIMESTAMP,
-        role_given VARCHAR
+        role_given VARCHAR,
+        name_given VARCHAR
     )
 """
 
@@ -167,6 +169,9 @@ ACCOUNT_COLUMNS = {
     "account_at": "TIMESTAMP",
     # The record's role whose Keycloak roles the account holds (follow_roles).
     "role_given": "VARCHAR",
+    # The record's name as the account holds it (follow_names): first name, a
+    # line break, last name (NAME_GIVEN).
+    "name_given": "VARCHAR",
 }
 # A closing or opening that failed is tried again after this many seconds.
 ACCOUNT_WAIT = 900
@@ -196,8 +201,8 @@ PENDING = f"""
 RECORD_OUTCOME = f"""
     INSERT INTO "public"."{TABLE}"
         (internal_record_id, functional_record_id, keycloak_user_id, status, attempts, last_error, updated_at,
-         invite_status, role_given)
-    VALUES (:id, :staff_id, :user_id, :status, 1, :error, now(), :invite, :role)
+         invite_status, role_given, name_given)
+    VALUES (:id, :staff_id, :user_id, :status, 1, :error, now(), :invite, :role, :name)
     ON CONFLICT (internal_record_id) DO UPDATE SET
         functional_record_id = EXCLUDED.functional_record_id,
         keycloak_user_id = COALESCE(EXCLUDED.keycloak_user_id, "{TABLE}".keycloak_user_id),
@@ -206,7 +211,8 @@ RECORD_OUTCOME = f"""
         last_error = EXCLUDED.last_error,
         updated_at = now(),
         invite_status = COALESCE("{TABLE}".invite_status, EXCLUDED.invite_status),
-        role_given = COALESCE(EXCLUDED.role_given, "{TABLE}".role_given)
+        role_given = COALESCE(EXCLUDED.role_given, "{TABLE}".role_given),
+        name_given = COALESCE(EXCLUDED.name_given, "{TABLE}".name_given)
 """
 
 # Accounts this code created that still wait for their invite mail: never sent,
@@ -263,6 +269,37 @@ ROLES_CHANGED = f"""
 ROLES_OUTCOME = f"""
     UPDATE "public"."{TABLE}"
     SET role_given = COALESCE(:role, role_given), account_error = :error, account_at = now()
+    WHERE internal_record_id = :id
+"""
+# A staff record's name as its account holds it (user_representation): the first
+# name, a line break, the father's and grandfather's names. Same as name_given().
+NAME_GIVEN = (
+    "btrim(coalesce(d.first_name, '')) || E'\\n' || "
+    "btrim(btrim(coalesce(d.middle_name, '')) || ' ' || btrim(coalesce(d.last_name, '')))"
+)
+# Accounts made before name_given existed: their current name is taken as the
+# one the account holds, and only a later change is carried.
+NAMES_BASELINE = f"""
+    UPDATE "public"."{TABLE}" k SET name_given = {NAME_GIVEN}
+    FROM "public"."g2p_register_staffs" d
+    WHERE d.internal_record_id = k.internal_record_id AND k.name_given IS NULL
+      AND k.keycloak_user_id IS NOT NULL AND k.status IN ('CREATED', 'LINKED')
+"""
+# Accounts of active staff whose name changed since the account got it.
+NAMES_CHANGED = f"""
+    SELECT k.internal_record_id, k.functional_record_id, k.keycloak_user_id,
+           d.first_name, d.middle_name, d.last_name, {NAME_GIVEN} AS name
+    FROM "public"."{TABLE}" k
+    JOIN "public"."g2p_register_staffs" d ON d.internal_record_id = k.internal_record_id
+    WHERE k.keycloak_user_id IS NOT NULL AND k.status IN ('CREATED', 'LINKED')
+      AND d.record_status = 'ACTIVE' AND k.name_given IS NOT NULL AND {NAME_GIVEN} <> k.name_given
+      AND (k.account_error IS NULL OR k.account_at IS NULL OR k.account_at < now() - make_interval(secs => :wait))
+    ORDER BY k.account_at NULLS FIRST, k.updated_at
+    LIMIT :batch
+"""
+NAMES_OUTCOME = f"""
+    UPDATE "public"."{TABLE}"
+    SET name_given = COALESCE(:name, name_given), account_error = :error, account_at = now()
     WHERE internal_record_id = :id
 """
 CREATE_RUNS_TABLE = f"""
@@ -414,15 +451,29 @@ def roles_for(role: str | None, mapping: dict[str, list[str]]) -> list[tuple[str
     return found
 
 
+def name_given(record: dict) -> str:
+    """The record's name as its account holds it; NAME_GIVEN in SQL."""
+    first, last = account_names(record)
+    return f"{first}\n{last}"
+
+
+def account_names(record: dict) -> tuple[str, str]:
+    """(first name, last name) of a record's account: Ethiopian names are a
+    given name, the father's and the grandfather's; the first is the first
+    name, the other two the last name."""
+    last = " ".join(str(record.get(k) or "").strip() for k in ("middle_name", "last_name")).strip()
+    return str(record.get("first_name") or "").strip(), last
+
+
 def user_representation(record: dict, cfg: dict) -> dict:
     """The Keycloak user of a register record. Ethiopian names are a given
     name, the father's and the grandfather's: the first is the first name, the
-    other two the last name."""
-    last = " ".join(str(record.get(k) or "").strip() for k in ("middle_name", "last_name")).strip()
+    other two the last name (account_names)."""
+    first, last = account_names(record)
     user: dict[str, Any] = {
         "username": str(record["functional_record_id"]),
         "enabled": True,
-        "firstName": str(record.get("first_name") or "").strip(),
+        "firstName": first,
         "lastName": last,
         "attributes": {cfg["attribute"]: [str(record["functional_record_id"])]},
     }
@@ -514,6 +565,15 @@ class KeycloakAdmin:
         response = self._call("PUT", f"/users/{user['id']}", json={**user, "attributes": attributes})
         if response.status_code >= 400:
             raise ValueError(f"Keycloak refused the attribute {name} ({response.status_code}): {_reason(response)}")
+
+    def set_names(self, user_id: str, first: str, last: str) -> None:
+        """Set the account's first and last name, the rest as Keycloak has it."""
+        user = self.get(user_id)
+        if user.get("firstName") == first and user.get("lastName") == last:
+            return
+        response = self._call("PUT", f"/users/{user_id}", json={**user, "firstName": first, "lastName": last})
+        if response.status_code >= 400:
+            raise ValueError(f"Keycloak refused the name ({response.status_code}): {_reason(response)}")
 
     def has_credentials(self, user_id: str) -> bool:
         """Whether the account has anything to sign in with (a password, a
@@ -781,6 +841,33 @@ def follow_roles(conn, admin: KeycloakAdmin, cfg: dict) -> tuple[int, str | None
     return changed, None
 
 
+def follow_names(conn, admin: KeycloakAdmin, cfg: dict) -> tuple[int, str | None]:
+    """Carry a changed name to the account (changed, why the step stopped or
+    None). Accounts made before this existed first take their record's name as
+    the one they hold (NAMES_BASELINE). A failure is recorded and tried again
+    after ACCOUNT_WAIT; Keycloak out of reach stops the step and marks nothing."""
+    conn.execute(text(NAMES_BASELINE))
+    conn.commit()
+    changed, refused = 0, 0
+    for row in conn.execute(text(NAMES_CHANGED), {"batch": cfg["batch"], "wait": ACCOUNT_WAIT}).mappings().all():
+        outcome = {"id": row["internal_record_id"], "name": row["name"], "error": None}
+        first, last = account_names(dict(row))
+        try:
+            admin.set_names(row["keycloak_user_id"], first, last)
+            changed, refused = changed + 1, 0
+        except KeycloakUnavailable as error:
+            return changed, str(error)[:500]
+        except Exception as error:  # noqa: BLE001 - one account's failure must not stop the others
+            outcome["name"], outcome["error"] = None, str(error)[:500]
+            refused = refused + 1 if isinstance(error, KeycloakRefused) else 0
+            _logger.error("Keycloak name of %s was not changed: %s", row["functional_record_id"], outcome["error"])
+        conn.execute(text(NAMES_OUTCOME), outcome)
+        conn.commit()
+        if refused >= STOP_AFTER:
+            return changed, f"Keycloak refused {STOP_AFTER} accounts in a row, the last: {outcome['error']}"[:500]
+    return changed, None
+
+
 def send_invites(conn, admin: KeycloakAdmin, cfg: dict) -> int:
     """send_waiting_invites, for a caller that wants only how many were sent."""
     return send_waiting_invites(conn, admin, cfg)[0]
@@ -790,7 +877,8 @@ def sync_pending(engine, cfg: dict | None = None, admin: KeycloakAdmin | None = 
     """Create or link the Keycloak user of every record that still needs one,
     up to a batch. Returns counts by outcome."""
     cfg = cfg or settings()
-    counts = {"CREATED": 0, "LINKED": 0, "FAILED": 0, "INVITED": 0, "CLOSED": 0, "REOPENED": 0, "ROLES": 0}
+    counts = {"CREATED": 0, "LINKED": 0, "FAILED": 0, "INVITED": 0, "CLOSED": 0, "REOPENED": 0, "ROLES": 0,
+              "NAMES": 0}
     with engine.connect() as conn:
         if not conn.execute(text("SELECT pg_try_advisory_lock(:key)"), {"key": _ADVISORY_LOCK}).scalar():
             return counts  # another worker is at it
@@ -806,11 +894,13 @@ def sync_pending(engine, cfg: dict | None = None, admin: KeycloakAdmin | None = 
             for row in rows:
                 record = dict(row)
                 outcome = {"id": record["internal_record_id"], "staff_id": record["functional_record_id"],
-                           "user_id": None, "status": "FAILED", "error": None, "invite": None, "role": None}
+                           "user_id": None, "status": "FAILED", "error": None, "invite": None, "role": None,
+                           "name": None}
                 try:
                     outcome["user_id"], outcome["status"] = ensure_user(admin, record, cfg)
                     outcome["invite"] = invite_status_for(record, outcome["status"], cfg)
                     outcome["role"] = record.get("role")
+                    outcome["name"] = name_given(record)
                     refused = 0
                 except KeycloakUnavailable as error:
                     # Out of reach: no record is at fault, none is touched, no attempt is counted.
@@ -837,6 +927,9 @@ def sync_pending(engine, cfg: dict | None = None, admin: KeycloakAdmin | None = 
             # And a role that changed since the account got its roles.
             if stopped is None:
                 counts["ROLES"], stopped = follow_roles(conn, admin, cfg)
+            # And a name that changed since the account got it.
+            if stopped is None:
+                counts["NAMES"], stopped = follow_names(conn, admin, cfg)
             if stopped is not None:
                 _logger.warning("Keycloak users: stopped, %s (runs again later)", stopped)
             conn.execute(text(RUN_OUTCOME), {"reason": stopped})
@@ -846,8 +939,9 @@ def sync_pending(engine, cfg: dict | None = None, admin: KeycloakAdmin | None = 
             conn.commit()
     if any(counts.values()):
         _logger.info("Keycloak users: %s created, %s linked, %s failed, %s invite mails sent, %s disabled, "
-                     "%s enabled again, %s role changes", counts["CREATED"], counts["LINKED"], counts["FAILED"],
-                     counts["INVITED"], counts["CLOSED"], counts["REOPENED"], counts["ROLES"])
+                     "%s enabled again, %s role changes, %s name changes", counts["CREATED"], counts["LINKED"],
+                     counts["FAILED"], counts["INVITED"], counts["CLOSED"], counts["REOPENED"], counts["ROLES"],
+                     counts["NAMES"])
     return counts
 
 

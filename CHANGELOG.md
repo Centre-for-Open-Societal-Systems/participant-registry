@@ -6,7 +6,24 @@ Notable changes to the Participant Registry, newest first, in the format of
 
 ## [Unreleased]
 
+### Added
+
+- A2C writes bank staff to the registry through the staff API with its own service account, as an *admin app*
+  (`STAFF_ADMIN_APP_CLIENT_IDS` of the staff API): the Bank Admin is the approver, so the registry adds no stage.
+  A person comes in on the Staff register's second intake form, "Staff added by an organisation admin", bound to the
+  new AWE policy `registry.intake_form.pstaff_admin`, whose one stage is always skipped. A change skips the two stages
+  of `registry.change_request.pstaff` when the registry's approval context says an admin app sent it
+  (`submitted_by_admin_app`); an operator's change keeps both. The admin form is refused to anyone else, and an admin
+  app may change a person's name, phone, role and woreda, and status only, give Bank Agent or Bank Helpdesk only, and
+  not change a Bank Admin's record. Contract: `docs/a2c-staff-api.md`.
+- The Keycloak worker carries a change of name to the account (`name_given`), as it does a change of role.
+
 ### Fixed
+
+- The partner API's DCI search fields were set under `DCI_EXPRESSION_ALLOWED_FIELDS`, a name the platform has
+  ignored since rc.557, and listed the DA registry's fields. The chart and the local stack now set
+  `DCI_ALLOWED_SEARCH_FIELDS` to the Staff register's: names, status, organisation, role, the place down to the
+  woreda (names and codes) and `last_approved_at`.
 
 - The first dev install no longer stops silently after rendering: the deploy looked up the release's Helm history,
   which a release that does not exist yet has none of, and `set -e` with `pipefail` ended the script without a message

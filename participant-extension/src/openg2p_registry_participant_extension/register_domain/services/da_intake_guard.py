@@ -29,6 +29,7 @@ import logging
 
 from openg2p_registry_core.services.intake_form_data_service import G2PIntakeFormDataService
 
+from .admin_app_rules import AdminAppIntakeMixin
 from .component_registration import register_ahead_of_platform
 from .direct_approval import DirectApprovalClosed
 from .required_fields_mixin import RequiredFieldsMixin
@@ -36,8 +37,9 @@ from .required_fields_mixin import RequiredFieldsMixin
 _logger = logging.getLogger("da-intake-guard")
 
 
-class DAIntakeFormDataService(RequiredFieldsMixin, DirectApprovalClosed, G2PIntakeFormDataService):
-    """The one DA intake service: required fields checked, no direct approval."""
+class DAIntakeFormDataService(AdminAppIntakeMixin, RequiredFieldsMixin, DirectApprovalClosed, G2PIntakeFormDataService):
+    """The one intake service: the admin form's checks (admin_app_rules.py), required fields checked, no direct
+    approval."""
 
 
 def install_da_intake_guard() -> DAIntakeFormDataService:
