@@ -2,11 +2,12 @@
 //
 // Every branch: build the five images and push them to ECR.
 // develop:      package helm/openg2p-participant-registry with these images, deploy that archive to the dev
-//               cluster (an upgrade of the existing release `participant-reg` in namespace `participant-registry`
-//               with the public values pinned in ci/deploy/oan-chart.json and `--reset-values`; never
-//               an install or an uninstall), then publish the same archive to repository/develop/ of
-//               oan-helm. If the upgrade or the rollout fails, diagnostics are saved, the release is
-//               rolled back to the last deployed revision and nothing is published.
+//               cluster (`helm upgrade --install` of the release `participant-reg` in namespace
+//               `participant-registry` with the public values pinned in ci/deploy/oan-chart.json and
+//               `--reset-values`: the first build installs it, as the Livestock registry's does; never an
+//               uninstall), then publish the same archive to repository/develop/ of oan-helm. If the
+//               upgrade or the rollout fails, diagnostics are saved, the release is rolled back to the last
+//               deployed revision (a first install has none) and nothing is published.
 // main:         build and push only; no deploy target yet.
 // staging has its own pipeline, ci/pipelines/staging.groovy: it builds nothing and promotes.
 def call() {
@@ -143,10 +144,10 @@ def call() {
             }
 
             stage('Deploy to Development') {
-                // Upgrades the existing release only (no --install), so a wrong
-                // name or namespace fails instead of creating a second release.
+                // Installs the release on the first build and upgrades it after that. Only Helm's own
+                // "release: not found" installs; any other error reading the release stops the build.
                 // ci/deploy-dev.sh takes the archive of 'Package chart' and the pinned public values,
-                // renders them with this commit's images, and runs `helm upgrade
+                // renders them with this commit's images, and runs `helm upgrade --install
                 // --reset-values`. On a failed upgrade or rollout it saves pods, events and
                 // logs (deploy-failure-<build>.txt), then rolls back to the last deployed revision.
                 when { branch 'develop' }
