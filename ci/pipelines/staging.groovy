@@ -36,7 +36,7 @@ def call() {
                           git clone --quiet --depth 1 --filter=blob:none --sparse \\
                             https://github.com/Centre-for-Open-Societal-Systems/oan-helm.git .oan-helm
                           git -C .oan-helm sparse-checkout set scripts/ci environments/staging/values
-                          bash .oan-helm/scripts/ci/deliver_staging.sh openg2p-participant-registry participant-registry participant-registry da.yaml
+                          bash .oan-helm/scripts/ci/deliver_staging.sh openg2p-participant-registry participant-reg participant-registry da.yaml
                         '''
                     }
                 }

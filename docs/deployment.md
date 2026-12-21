@@ -23,7 +23,7 @@ replayed: every INSERT has ON CONFLICT (`test/test_seed_on_conflict.py`).
 | --- | --- | --- | --- |
 | Source branch | `develop` | `staging` | `main` |
 | Pipeline | [`ci/pipelines/dev.groovy`](../ci/pipelines/dev.groovy) | [`ci/pipelines/staging.groovy`](../ci/pipelines/staging.groovy) | operator job ([`Jenkinsfile.operator`](../Jenkinsfile.operator)) actions `prod-dry-run`, `prod-deploy` → [`ci/pipelines/prod.groovy`](../ci/pipelines/prod.groovy) |
-| Namespace, release | `participant-registry`, `participant-registry` | `participant-registry`, `participant-registry` | `participant-registry`, `participant-registry` (ATI's oan-cluster) |
+| Namespace, release | `participant-registry`, `participant-reg` | `participant-registry`, `participant-reg` | `participant-registry`, `participant-reg` (ATI's oan-cluster) |
 | Registry UI | `https://participant-registry.development.oanstaging.com` | `https://participant-registry.qa.oanstaging.com` | `https://participant-registry-oan.ati.gov.et` |
 | Values | oan-helm `environments/dev/values/da.yaml` | oan-helm `environments/staging/values/da.yaml` | oan-helm `environments/ati/values/{domain,hosts/da,da}.yaml` at the pinned commit |
 | Chart installed | the chart the build packaged; [`oan-chart.json`](../ci/deploy/oan-chart.json) for a deploy run by hand | the rc of the chart develop built from the same tree | the staging-channel rc pinned in [`oan-chart-prod.json`](../ci/deploy/oan-chart-prod.json) |

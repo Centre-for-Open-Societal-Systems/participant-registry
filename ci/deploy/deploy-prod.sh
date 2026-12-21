@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy the pinned chart (ci/deploy/oan-chart-prod.json) to prod: ATI's oan-cluster, release participant-registry in
+# Deploy the pinned chart (ci/deploy/oan-chart-prod.json) to prod: ATI's oan-cluster, release participant-reg in
 # namespace participant-registry. Run by ci/pipelines/prod.groovy (operator actions prod-dry-run and prod-deploy on main), or by hand
 # from a host ATI allows:
 #

@@ -10,7 +10,7 @@
     "promotionReady": true,
     "environment": "prod",
     "namespace": "participant-registry",
-    "release": "participant-registry",
+    "release": "participant-reg",
     "upgradeFrom": [],
     "cluster": {
       "kubeconfigCredential": "prod-da-kubeconfig",

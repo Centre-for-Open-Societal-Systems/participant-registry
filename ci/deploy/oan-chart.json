@@ -6,7 +6,7 @@
     "sha256": "f20fbcb693791129c883ce2e99805e708e687a789afe5bf480cf226a53ba100f",
     "environment": "dev",
     "namespace": "participant-registry",
-    "release": "participant-registry",
+    "release": "participant-reg",
     "promotionReady": true,
     "values": {
       "path": "environments/dev/values/da.yaml",
