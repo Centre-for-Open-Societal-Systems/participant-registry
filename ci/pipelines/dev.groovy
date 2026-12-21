@@ -182,7 +182,7 @@ def call() {
 
         post {
             failure {
-                echo "DA registry ${env.BRANCH_NAME} build/deploy failed. A failed deploy is rolled back automatically; see the archived deploy-failure-${env.BUILD_NUMBER}.txt and 'helm history participant-registry -n participant-registry'."
+                echo "Participant registry ${env.BRANCH_NAME} build/deploy failed. A failed deploy is rolled back automatically; see the archived deploy-failure-${env.BUILD_NUMBER}.txt and 'helm history participant-reg -n participant-registry'."
                 script {
                     // Mail the DevOps list and the commit author, as Farmer's pipelines do; a controller without SMTP
                     // must not hide the failure.
