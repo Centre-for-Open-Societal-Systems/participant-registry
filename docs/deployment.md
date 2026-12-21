@@ -37,8 +37,14 @@ check of the commit to be green, packages the chart with the images
 ([`ci/deploy/publish-chart.sh`](../ci/deploy/publish-chart.sh)). Other branches and pull requests build and push the
 images and stop there. The details, and a deploy by hand from the pin, are in [`ci/deploy/README.md`](../ci/deploy/README.md).
 
-`ci/deploy-dev.sh` only upgrades: it never installs, uninstalls or touches a database. It switches on every workload
-the build produces except the sanity hooks and the Keycloak worker, both off until the registry's own versions exist. Jenkins reaches the cluster as the ServiceAccount `participant-registry-ci`, which
+`ci/deploy-dev.sh` runs `helm upgrade --install`, as the Livestock registry's dev deploy does: the first `develop`
+build installs the release, every later one upgrades it. Only Helm's "release: not found" installs; any other error
+reading the release stops the build. It never uninstalls, and never touches a database itself: on the first install
+the chart's own hooks create the databases and Keycloak clients. Before that first build, a cluster administrator
+creates the namespace, applies the CI account (below) and puts the shared Commons Secrets the chart reads in the
+namespace (`commons-postgresql`, `commons-keycloak`, `commons-minio`, `master-data`, `commons-services-staff-portal`,
+`commons-novu`). It switches on every workload the build produces except the sanity hooks, off until the registry's
+own versions exist; partner setup and the staff accounts stay off until their service accounts exist. Jenkins reaches the cluster as the ServiceAccount `participant-registry-ci`, which
 can act in namespace `participant-registry` only ([`k8s/participant-registry-newdev-rbac.yaml`](../k8s/participant-registry-newdev-rbac.yaml)).
 
 The registry has no operator pipeline: there is no publish-only or fresh-install job. `scripts/uninstall-registry.sh` removes a

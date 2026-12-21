@@ -63,11 +63,12 @@ and a host the CSP leaves out is blocked by the browser without any error on the
 ## Deploy
 
 `ci/deploy-dev.sh <12-char-commit>` (run by the Jenkinsfile's "Deploy to Development" stage on
-every `develop` build) downloads and verifies the archive and values, requires the
-release to exist, renders the manifests, and runs `helm upgrade --reset-values` with the pinned
+every `develop` build) downloads and verifies the archive and values, looks the release up (Helm's
+"release: not found" means the first install; any other error stops), renders the manifests, and runs
+`helm upgrade --install --reset-values` with the pinned
 values and this build's seven images (`staff-api`, `partner-api`, `celery` for worker and beat,
-`staff-ui`, `db-seed`, `sanity-tests`, each with `enabled: true`) on top. It never installs, never uninstalls and
-never touches a database.
+`staff-ui`, `db-seed`, `sanity-tests`, each with `enabled: true`) on top. It never uninstalls and never touches a
+database itself; on a first install the chart's hooks create the databases and Keycloak clients.
 
 Read-only verification: `python3 ci/deploy/oan_chart.py fetch registry <directory>` and
 `python3 ci/deploy/oan_chart.py values registry <public-values.yaml>`.

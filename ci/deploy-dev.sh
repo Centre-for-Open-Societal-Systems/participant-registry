@@ -11,15 +11,18 @@
 #   1. Refuse to run unless ci/deploy/oan-chart.json is a complete, deployable pin.
 #   2. Download the exact chart archive and public values from oan-helm and verify
 #      their SHA-256 (ci/deploy/oan_chart.py).
-#   3. Require the release to exist. This script never installs and never uninstalls,
-#      and it never touches a database: a wrong name or namespace fails here.
-#   4. Render what the upgrade would apply, then `helm upgrade --reset-values` with the
+#   3. Look the release up. If Helm says it does not exist ("release: not found"), this is the
+#      first install, as the Livestock registry's dev deploy does it; any other answer (no access,
+#      a wrong cluster) stops here. It never uninstalls, and it never touches a database itself:
+#      on a first install the chart's own hooks create its databases and Keycloak clients.
+#   4. Render what the upgrade would apply, then `helm upgrade --install --reset-values` with the
 #      pinned public values and this build's images on top. Nothing is carried over
 #      from the live release, so the release is exactly what the pin and this build say.
 #   5. Wait for the application Deployments to roll out.
 #   6. If the upgrade or the rollout fails: save pods, events and logs to
 #      deploy-failure-<build>.txt (Jenkins archives it), then `helm rollback` to the last
-#      revision that was `deployed` before this build, and fail the build. A rollback
+#      revision that was `deployed` before this build, and fail the build (a first install has
+#      none: the diagnostics are saved and the build fails, and the next build tries again). A rollback
 #      restores the chart and values only; it cannot undo database changes made by a
 #      db-seed or init hook, so a failure that already migrated data still needs a look.
 #
@@ -76,15 +79,21 @@ echo "namespace: ${HELM_NAMESPACE}"
 echo "images:    ${ECR_HOST}/$(python3 ci/image_names.py repository staff-api) (and the other components):${TAG}"
 
 say "Release check"
-# Upgrade only. A missing release is an error, never a first install.
+# Only Helm's own "release: not found" means a first install. Anything else (the account
+# cannot read the namespace, a wrong cluster) stops here, before anything is changed.
+FIRST_INSTALL=""
 if ! helm status "$HELM_RELEASE" "${NS[@]}" -o json > "$WORK/status.json" 2> "$WORK/status.err"; then
-  echo "ERROR: release ${HELM_RELEASE} was not found in namespace ${HELM_NAMESPACE} (or the account cannot read it):" >&2
-  tail -3 "$WORK/status.err" >&2
-  echo "  This deploy only upgrades an existing release; it never installs one." >&2
-  exit 1
+  if ! grep -q "release: not found" "$WORK/status.err"; then
+    echo "ERROR: could not read release ${HELM_RELEASE} in namespace ${HELM_NAMESPACE}:" >&2
+    tail -3 "$WORK/status.err" >&2
+    exit 1
+  fi
+  FIRST_INSTALL=1
+  echo "No release ${HELM_RELEASE} in ${HELM_NAMESPACE} yet: this build installs it."
+  : > "$WORK/status.json"
 fi
 STATUS="$(sed -n 's/.*"status":"\([a-z-]*\)".*/\1/p' "$WORK/status.json" | head -1)"
-echo "status:    ${STATUS:-unknown}"
+if [ -n "$FIRST_INSTALL" ]; then echo "status:    not installed"; else echo "status:    ${STATUS:-unknown}"; fi
 case "$STATUS" in
   pending-*)
     echo "ERROR: release ${HELM_RELEASE} is '${STATUS}' from an interrupted deploy." >&2
@@ -128,7 +137,9 @@ say "Render"
 helm template "$HELM_RELEASE" "$CHART_ARCHIVE" "${NS[@]}" "${VALUES[@]}" > "$WORK/rendered.yaml"
 echo "rendered $(wc -l < "$WORK/rendered.yaml") lines of manifests"
 cp "$WORK/rendered.yaml" "dev-rendered-${BUILD_NUMBER:-manual}.yaml"
-helm get values "$HELM_RELEASE" "${NS[@]}" -a -o yaml > "dev-values-before-${BUILD_NUMBER:-manual}.yaml"
+if [ -z "$FIRST_INSTALL" ]; then
+  helm get values "$HELM_RELEASE" "${NS[@]}" -a -o yaml > "dev-values-before-${BUILD_NUMBER:-manual}.yaml"
+fi
 
 # Revision to go back to: the last one Helm recorded as `deployed` before this build.
 PREV="$(helm history "$HELM_RELEASE" "${NS[@]}" -o json 2>/dev/null | python3 -c '
@@ -166,16 +177,19 @@ fail_and_rollback() {
     else
       say "ROLLBACK FAILED: the release needs attention: helm -n ${HELM_NAMESPACE} history ${HELM_RELEASE}" >&2
     fi
+  elif [ -n "$FIRST_INSTALL" ]; then
+    say "first install failed: nothing to roll back to; the next build tries the install again" >&2
   else
     say "no earlier deployed revision to roll back to" >&2
   fi
   exit 1
 }
 
-say "helm upgrade started $(date -u +%H:%M:%S) UTC (timeout ${HELM_TIMEOUT})"
-# No --install, no --atomic: on failure fail_and_rollback saves diagnostics first, then
-# rolls back, so the evidence is kept (a plain --atomic would delete it with the pods).
-if ! helm upgrade "$HELM_RELEASE" "$CHART_ARCHIVE" "${NS[@]}" \
+say "helm upgrade --install started $(date -u +%H:%M:%S) UTC (timeout ${HELM_TIMEOUT})"
+# --install: a missing release is installed (the release check above allowed it only for
+# Helm's "release: not found"). No --atomic: on failure fail_and_rollback saves diagnostics
+# first, then rolls back, so the evidence is kept (a plain --atomic would delete it with the pods).
+if ! helm upgrade --install "$HELM_RELEASE" "$CHART_ARCHIVE" "${NS[@]}" \
       --reset-values "${VALUES[@]}" --cleanup-on-fail --timeout "$HELM_TIMEOUT"; then
   fail_and_rollback "helm upgrade did not complete"
 fi

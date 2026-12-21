@@ -1,4 +1,4 @@
-"""Rollback behaviour of ci/deploy-dev.sh and the pin updater, with stand-in helm/kubectl.
+"""Install, upgrade and rollback behaviour of ci/deploy-dev.sh and the pin updater, with stand-in helm/kubectl.
 
 No network, no cluster. Standard library only (runs on the Jenkins agent's stock Python).
     python3 -m unittest discover -s test -p test_deploy_ci.py -v
@@ -23,7 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 HELM = r'''#!/usr/bin/env bash
 echo "helm $*" >> "$LOG"
 case "$1" in
-  status)   printf '{"info":{"status":"%s"},"version":9}\\n' "${RELEASE_STATUS:-deployed}" ;;
+  status)   if [ -n "${STATUS_ERR:-}" ]; then echo "Error: ${STATUS_ERR}" >&2; exit 1; fi
+            printf '{"info":{"status":"%s"},"version":9}\\n' "${RELEASE_STATUS:-deployed}" ;;
   template) echo "kind: ConfigMap" ;;
   get)      echo "registry: {}" ;;
   history)  case " $* " in *" json "*) echo "${HISTORY_JSON}" ;; *) echo "REVISION STATUS" ;; esac ;;
@@ -48,7 +49,9 @@ if a[0] == "fetch":
     p = os.path.join(a[2], "chart.tgz"); open(p, "w").write("x"); print(p)
 elif a[0] == "values":
     open(a[2], "w").write("registry: {}\n"); print(a[2])
-elif a[0] in ("release", "namespace"):
+elif a[0] == "release":
+    print("participant-reg")
+elif a[0] == "namespace":
     print("participant-registry")
 elif a[0] in ("version", "platform"):
     print("1.0.0-test")
@@ -94,21 +97,21 @@ class DeployRollbackTests(unittest.TestCase):
         rc, out, calls = self.run_deploy()
         self.assertEqual(rc, 0, out)
         self.assertNotIn("helm rollback", calls)
-        self.assertIn("helm upgrade participant-registry", calls)
+        self.assertIn("helm upgrade --install participant-reg ", calls)
         self.assertIn("--reset-values", calls)
         self.assertNotIn("--atomic", calls)
 
     def test_failed_upgrade_rolls_back_to_last_deployed_revision(self):
         rc, out, calls = self.run_deploy(UPGRADE_RC="1")
         self.assertNotEqual(rc, 0)
-        self.assertIn("helm rollback participant-registry 3 -n participant-registry", calls)   # 3 = last `deployed`, not the failed 4
+        self.assertIn("helm rollback participant-reg 3 -n participant-registry", calls)   # 3 = last `deployed`, not the failed 4
         self.assertTrue((self.repo / "deploy-failure-7.txt").exists())
         self.assertIn("== failure: helm upgrade did not complete", (self.repo / "deploy-failure-7.txt").read_text())
 
     def test_failed_rollout_rolls_back(self):
         rc, out, calls = self.run_deploy(ROLLOUT_RC="1")
         self.assertNotEqual(rc, 0)
-        self.assertIn("helm rollback participant-registry 3 -n participant-registry", calls)
+        self.assertIn("helm rollback participant-reg 3 -n participant-registry", calls)
         self.assertIn("did not roll out", (self.repo / "deploy-failure-7.txt").read_text())
 
     def test_diagnostics_are_saved_before_the_rollback(self):
@@ -128,6 +131,30 @@ class DeployRollbackTests(unittest.TestCase):
         rc, out, calls = self.run_deploy(UPGRADE_RC="1", ROLLBACK_RC="1")
         self.assertNotEqual(rc, 0)
         self.assertIn("ROLLBACK FAILED", out)
+
+    def test_a_missing_release_is_installed(self):
+        # As the Livestock registry's dev deploy: Helm's "release: not found" means the first install.
+        rc, out, calls = self.run_deploy(STATUS_ERR="release: not found", HISTORY_JSON="")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("this build installs it", out)
+        self.assertIn("helm upgrade --install participant-reg ", calls)
+        self.assertNotIn("helm get values", calls)   # nothing to save from a release that is not there
+        self.assertNotIn("helm rollback", calls)
+
+    def test_a_failed_first_install_saves_diagnostics_and_does_not_roll_back(self):
+        rc, out, calls = self.run_deploy(STATUS_ERR="release: not found", HISTORY_JSON="", UPGRADE_RC="1")
+        self.assertNotEqual(rc, 0)
+        self.assertNotIn("helm rollback", calls)
+        self.assertIn("first install failed: nothing to roll back to", out)
+        self.assertTrue((self.repo / "deploy-failure-7.txt").exists())
+
+    def test_a_release_that_cannot_be_read_stops_before_any_change(self):
+        # Only "release: not found" installs: no access, or a wrong cluster, must not create a release.
+        rc, out, calls = self.run_deploy(STATUS_ERR='releases is forbidden: User "x" cannot list resource "secrets"')
+        self.assertNotEqual(rc, 0)
+        self.assertIn("could not read release participant-reg", out)
+        self.assertNotIn("helm upgrade", calls)
+        self.assertNotIn("helm template", calls)
 
     def test_interrupted_release_is_refused_before_any_change(self):
         rc, out, calls = self.run_deploy(RELEASE_STATUS="pending-upgrade")
