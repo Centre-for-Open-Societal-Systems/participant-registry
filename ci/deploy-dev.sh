@@ -141,8 +141,10 @@ if [ -z "$FIRST_INSTALL" ]; then
   helm get values "$HELM_RELEASE" "${NS[@]}" -a -o yaml > "dev-values-before-${BUILD_NUMBER:-manual}.yaml"
 fi
 
-# Revision to go back to: the last one Helm recorded as `deployed` before this build.
-PREV="$(helm history "$HELM_RELEASE" "${NS[@]}" -o json 2>/dev/null | python3 -c '
+# Revision to go back to: the last one Helm recorded as `deployed` before this build. A first install has no
+# history (helm history fails, which set -e and pipefail would turn into a silent exit), so there is none.
+PREV=""
+[ -n "$FIRST_INSTALL" ] || PREV="$(helm history "$HELM_RELEASE" "${NS[@]}" -o json 2>/dev/null | python3 -c '
 import json, sys
 try:
     rows = json.load(sys.stdin)

@@ -6,6 +6,12 @@ Notable changes to the Participant Registry, newest first, in the format of
 
 ## [Unreleased]
 
+### Fixed
+
+- The first dev install no longer stops silently after rendering: the deploy looked up the release's Helm history,
+  which a release that does not exist yet has none of, and `set -e` with `pipefail` ended the script without a message
+  (develop build 2). A first install now has no rollback target, as intended.
+
 ### Added
 
 - The dev deploy takes its public values from oan-helm `environments/dev/values/participant-registry.yaml` (oan-helm#437, merged at
