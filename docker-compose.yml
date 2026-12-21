@@ -498,6 +498,9 @@ services:
       REGISTRY_STAFF_PORTAL_API_AWE_DEFAULT_CALLBACK_URL: "http://participant-registry-staff-api:8000/awe/webhooks/decision"
       REGISTRY_STAFF_PORTAL_API_AWE_CALLBACK_SECRET_ID: ${AWE_REGISTRY_CALLBACK_SECRET_ID:-00000000-0000-4000-8000-000000000001}
       REGISTRY_STAFF_PORTAL_API_AWE_CALLBACK_HMAC_SECRET: ${AWE_REGISTRY_CALLBACK_HMAC_SECRET:-dev-registry-awe-callback-secret}
+      # Admin apps: the clients that add and change staff for an organisation's admin, with no registry approval
+      # stage (participant-extension .../services/admin_apps.py). Local: a2c-backend (keycloak-init.sh).
+      STAFF_ADMIN_APP_CLIENT_IDS: ${STAFF_ADMIN_APP_CLIENT_IDS:-a2c-backend}
     ports:
       - "${DA_REGISTRY_STAFF_API_PORT:-8101}:8000"
     healthcheck:
@@ -549,9 +552,9 @@ services:
       # Imports go through the two-level approval, opened with a service token (the MASTER_DATA_* client above); see participant-extension .../services/import_approval_workflow.py
       # Application reference: the platform default ends in one random digit, so two records in the same second collide (unique index) during bulk import; four digits.
       REGISTRY_PARTNER_API_APPLICATION_REFERENCE_FORMAT: "{DATE:%Y%b%d|upper}-{SECONDS:5}-{RAND:4}"
-      # DCI expression search: the platform's default fields plus the DA location (names and codes), position and last_approved_at (changes since), so DA Services can filter exactly by Woreda / Kebele.
-      # registry-platform 1.2.2-rc.557 and later read DCI_ALLOWED_SEARCH_FIELDS (rc.544: DCI_EXPRESSION_ALLOWED_FIELDS); the old name is ignored and every DA filter field is then "not searchable".
-      REGISTRY_PARTNER_API_DCI_ALLOWED_SEARCH_FIELDS: '["functional_record_id","first_name","middle_name","last_name","given_name","gender","birth_date","foundational_id","record_name","record_status","search_text","marital_status","income_level","education_level","residency_status","disability_status","displacement_status","region_name","zone_name","woreda_name","kebele_name","geo_lowest_level_value_id","position","specialisation","upstream_reference","region_code","zone_code","woreda_code","last_approved_at"]'
+      # DCI expression search: the Staff register's fields, so A2C can list an organisation's staff and the Bank Agents of a woreda (codes), and changes since last_approved_at.
+      # registry-platform 1.2.2-rc.557 and later read DCI_ALLOWED_SEARCH_FIELDS (rc.544: DCI_EXPRESSION_ALLOWED_FIELDS); the old name is ignored and every filter field is then "not searchable".
+      REGISTRY_PARTNER_API_DCI_ALLOWED_SEARCH_FIELDS: '["functional_record_id","first_name","middle_name","last_name","record_name","record_status","search_text","last_approved_at","organisation_id","role","region_name","zone_name","woreda_name","region_code","zone_code","woreda_code","geo_lowest_level_value_id"]'
       # Local stack only: there is no Partner Management (signing keys) or
       # Consent Manager here, so DCI search skips both checks. The response is
       # stamped "disabled" for each. Keep both on (the default) in deployments.

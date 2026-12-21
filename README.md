@@ -21,11 +21,11 @@ promoted: [release](docs/release.md). What changed: [CHANGELOG.md](CHANGELOG.md)
 | Copy of da-registry `develop@d17b942`, renamed | Done |
 | DA register, its child registers (education, dependents), DA Services, DCI output, reporting views and sample loader removed | Done |
 | Organisation register (`ORG-` IDs): form, rules, unique TIN, its own approval policies | Done; file import and DCI output (A2C's sync) to do |
-| Staff register reshaped for bank staff (`PS-` IDs): organisation, role, woreda by role, its own approval policies | Done; no registry stage for A2C's submissions, an organisation picker and a file import to do |
+| Staff register reshaped for bank staff (`PS-` IDs): organisation, role, woreda by role, its own approval policies | Done; an organisation picker and a file import to do |
 | A bank's first Bank Admin entered and approved with the bank | Done |
 | Partner Management and Consent Manager entries when a bank is approved (`partner_setup.py`) | Done; tried locally, off on the clusters until the service account has the roles |
-| Keycloak worker: `partner` realm, staff ID and `partner_id`, role changes (`keycloak_users.py`) | Done; tried locally, off on the clusters until the partner realm client exists |
-| Staff API for A2C | To do |
+| Keycloak worker: `partner` realm, staff ID and `partner_id`, role and name changes (`keycloak_users.py`) | Done; tried locally, off on the clusters until the partner realm client exists |
+| Staff API for A2C: an admin form and changes with no registry stage for admin apps ([docs/a2c-staff-api.md](docs/a2c-staff-api.md)) | Done; tried locally. On the clusters: A2C's staff realm client and `STAFF_ADMIN_APP_CLIENT_IDS` |
 | New Dev values in oan-helm, and the dev pipeline pointed at them | Done (oan-helm#437); the first install waits on a cluster administrator's one-time setup |
 | Own AWE policies, sanity overlay, staging and ATI values, ECR, Jenkins | To do; the AWE seed still uses da-registry's policy ids and key |
 
@@ -144,10 +144,17 @@ makes a person Inactive, with a reason, or Active again while their organisation
 is Active; an organisation cannot be made Inactive while it has active staff. The
 Staff ID is `PS-` and 10 digits, from the ID generator pool `staff`.
 
-Decided and still to do: a person a Bank Admin adds from A2C needs no registry
-approval (the Bank Admin is the approver); until then the Staff policies have
-two stages. On the Staff form the organisation is still typed as its `ORG-` ID;
-a picker is to come.
+A person a Bank Admin adds from A2C needs no registry approval (the Bank Admin
+is the approver). A2C sends them on the register's second intake form, "Staff
+added by an organisation admin", whose policy skips its stage, and its changes
+skip the stages of the Staff change policy; an operator's additions and changes
+keep both stages. Only an admin app (`STAFF_ADMIN_APP_CLIENT_IDS` of the staff
+API) may use that form, and it may change a person's name, phone, role and
+woreda, and status only, never give the Bank Admin role, and not change a Bank
+Admin's record. The contract for A2C: [docs/a2c-staff-api.md](docs/a2c-staff-api.md);
+the code: `register_domain/services/admin_apps.py`, `admin_app_rules.py`,
+`admin_app_context.py`. On the Staff form the organisation is still typed as
+its `ORG-` ID; a picker is to come.
 
 The list page labels a field by register ("Staff ID", "Organisation ID")
 through one copied platform page,

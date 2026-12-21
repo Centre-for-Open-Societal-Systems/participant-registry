@@ -160,5 +160,101 @@ class ARunFollowsRolesTests(unittest.TestCase):
         self.assertEqual(json.dumps(conn.role_marks), json.dumps([{"id": "rec-1", "role": "BANK_ADMIN", "error": None}]))
 
 
+
+class NameAdmin(StatusAdmin):
+    def __init__(self, fail=None):
+        super().__init__()
+        self.fail, self.names = fail, []
+
+    def set_names(self, user_id, first, last):
+        if self.fail:
+            raise self.fail
+        self.names.append((user_id, first, last))
+
+
+class NameConn(Conn):
+    def __init__(self, changed=()):
+        super().__init__()
+        self.changed, self.marks = list(changed), []
+
+    def execute(self, statement, params=None):
+        sql = str(statement)
+        if sql == ku.NAMES_CHANGED:
+            return Rows(self.changed)
+        if sql == ku.NAMES_OUTCOME:
+            self.marks.append(params)
+            return Rows([])
+        return super().execute(statement, params)
+
+
+def renamed(n=1):
+    record = {"internal_record_id": f"rec-{n}", "functional_record_id": f"PS-{n}", "keycloak_user_id": f"kc-{n}",
+              "first_name": "Almaz", "middle_name": "Tadesse", "last_name": "Bekele"}
+    return {**record, "name": ku.name_given(record)}
+
+
+class NameChangesReachTheAccountTests(unittest.TestCase):
+    def test_the_account_gets_the_first_name_and_the_two_other_names(self):
+        conn, admin = NameConn([renamed()]), NameAdmin()
+        changed, stopped = ku.follow_names(conn, admin, CFG)
+        self.assertEqual((changed, stopped), (1, None))
+        self.assertEqual(admin.names, [("kc-1", "Almaz", "Tadesse Bekele")])
+        self.assertEqual(conn.marks, [{"id": "rec-1", "name": "Almaz\nTadesse Bekele", "error": None}])
+
+    def test_accounts_made_before_take_their_current_name_first(self):
+        conn = NameConn()
+        ku.follow_names(conn, NameAdmin(), CFG)
+        self.assertEqual(conn.statements[0], ku.NAMES_BASELINE)
+        self.assertIn("k.name_given IS NULL", ku.NAMES_BASELINE)
+        self.assertIn("k.name_given IS NOT NULL", ku.NAMES_CHANGED)
+
+    def test_a_failure_is_recorded_and_the_name_is_tried_again(self):
+        conn, admin = NameConn([renamed()]), NameAdmin(fail=ValueError("Keycloak refused the name (400): x"))
+        changed, stopped = ku.follow_names(conn, admin, CFG)
+        self.assertEqual((changed, stopped), (0, None))
+        self.assertEqual(conn.marks, [{"id": "rec-1", "name": None, "error": "Keycloak refused the name (400): x"}])
+        self.assertIn("COALESCE(:name, name_given)", ku.NAMES_OUTCOME)
+
+    def test_keycloak_out_of_reach_marks_nothing(self):
+        conn, admin = NameConn([renamed()]), NameAdmin(fail=ku.KeycloakUnavailable("no token"))
+        changed, stopped = ku.follow_names(conn, admin, CFG)
+        self.assertEqual((changed, stopped, conn.marks), (0, "no token", []))
+
+    def test_the_name_given_is_remembered_with_a_new_account(self):
+        conn = RunConn(pending=[STAFF])
+        ku.sync_pending(Engine(conn), {**INVITE, "roles": ROLES, "partner_attribute": "partner_id"}, admin=Admin())
+        self.assertEqual(conn.records[0]["name"], "Almaz\nBekele")
+        self.assertIn("name_given = COALESCE(EXCLUDED.name_given", ku.RECORD_OUTCOME)
+
+    def test_the_sql_name_is_built_as_the_account_name(self):
+        # NAME_GIVEN (SQL) and name_given (Python) must agree, or every account would look renamed.
+        self.assertIn("btrim(coalesce(d.first_name, '')) || E'\\n' ||", ku.NAME_GIVEN)
+        self.assertIn("btrim(btrim(coalesce(d.middle_name, '')) || ' ' || btrim(coalesce(d.last_name, '')))",
+                      ku.NAME_GIVEN)
+        self.assertEqual(ku.name_given({"first_name": " Almaz ", "middle_name": "", "last_name": "Bekele"}),
+                         "Almaz\nBekele")
+
+
+class SetNamesCallTests(unittest.TestCase):
+    def test_the_names_are_put_with_the_rest_of_the_account_as_keycloak_has_it(self):
+        calls = []
+
+        def handle(request: httpx.Request) -> httpx.Response:
+            calls.append((request.method, request.url.path, request.content))
+            if request.url.path.endswith("/token"):
+                return httpx.Response(200, json={"access_token": "t", "expires_in": 300})
+            if request.method == "GET":
+                return httpx.Response(200, json={"id": "kc-1", "username": "ps-1", "firstName": "Old",
+                                                 "lastName": "Name", "attributes": {"staff_id": ["PS-1"]}})
+            return httpx.Response(204)
+
+        admin = ku.KeycloakAdmin(dict(INVITE), httpx.Client(transport=httpx.MockTransport(handle)))
+        admin.set_names("kc-1", "Almaz", "Tadesse Bekele")
+        put = [c for c in calls if c[0] == "PUT"]
+        self.assertEqual(len(put), 1)
+        self.assertEqual(json.loads(put[0][2]), {"id": "kc-1", "username": "ps-1", "firstName": "Almaz",
+                                                 "lastName": "Tadesse Bekele", "attributes": {"staff_id": ["PS-1"]}})
+
+
 if __name__ == "__main__":
     unittest.main()

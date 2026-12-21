@@ -41,9 +41,10 @@ def test_registry_bindings_join_the_awe_policies():
         rf"\('({UUID})', '([^']+)', \d+, '[^']*', NULL::text, '([a-z]+)', '([^']+)'", awe)}
     stages = {sid: (pid, int(order)) for sid, pid, order in re.findall(rf"\('({UUID})', '({UUID})', (\d+), '", awe)}
     rules = re.findall(rf"\('({UUID})', '({UUID})', 'user', '", awe)
-    # The Organisation and Staff registers and their forms: change requests and registrations.
-    assert len(registers) == 2 and len(forms) == 2 and len(bindings) == 4
-    assert len(policies) == 4 and len(stages) == 8 and len(rules) >= 8
+    # The Organisation and Staff registers and their forms: change requests and registrations, and the Staff
+    # register's second form, for admin apps (A2C).
+    assert len(registers) == 2 and len(forms) == 3 and len(bindings) == 5
+    assert len(policies) == 5 and len(stages) == 9 and len(rules) >= 9
 
     by_key = {key: (status, artifact) for key, status, artifact in policies.values()}
     problems = []
@@ -65,3 +66,27 @@ def test_registry_bindings_join_the_awe_policies():
     problems += [("stage", "no approver rule", sid) for sid in stages if sid not in {s for _, s in rules}]
     assert {key for *_, key in bindings} == {key for key, _, _ in policies.values()}
     assert not problems, problems
+
+
+def stage_skips():
+    """skip_if of each Staff stage, by policy key and stage order."""
+    awe = text(AWE / "70_staff_approval.sql")
+    keys = dict(re.findall(rf"\('({UUID})', '(registry\.[a-z_.]+)', \d+,", awe))
+    return {
+        (keys[pid], int(order)): skip
+        for pid, order, skip in re.findall(
+            rf"\('{UUID}', '({UUID})', (\d+), '[^']*', 'any-n', 1, NULL, NULL, '([^']*)'", awe)
+    }
+
+
+def test_only_admin_apps_skip_the_staff_approval():
+    # An operator's new person keeps both stages; one added by an admin app (its own form) is approved at once;
+    # a change skips its stages only when the registry says an admin app sent it (admin_app_context.py).
+    admin_app = '{"==": [{"var": "submitted_by_admin_app"}, true]}'
+    assert stage_skips() == {
+        ("registry.intake_form.pstaff", 1): "null",
+        ("registry.intake_form.pstaff", 2): "null",
+        ("registry.intake_form.pstaff_admin", 1): '{"==": [1, 1]}',
+        ("registry.change_request.pstaff", 1): admin_app,
+        ("registry.change_request.pstaff", 2): admin_app,
+    }

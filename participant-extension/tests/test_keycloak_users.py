@@ -977,7 +977,8 @@ class RunFollowsTheStatusTests(unittest.TestCase):
         self.assertEqual((counts["CLOSED"], admin.calls, conn.marks), (0, [], []))
 
     def test_the_table_gets_the_columns_that_remember_a_closed_account(self):
-        self.assertEqual(set(ku.ACCOUNT_COLUMNS), {"account_closed", "account_error", "account_at", "role_given"})
+        self.assertEqual(set(ku.ACCOUNT_COLUMNS), {"account_closed", "account_error", "account_at", "role_given",
+                                                   "name_given"})
         conn = Conn(columns=["internal_record_id", *ku.INVITE_COLUMNS])
         ku.add_invite_columns(conn)
         added = [sql for sql in conn.statements if sql.startswith("ALTER TABLE")]
