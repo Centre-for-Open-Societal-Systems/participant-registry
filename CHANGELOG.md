@@ -1,0 +1,69 @@
+# Changelog
+
+Notable changes to the Participant Registry, newest first, in the format of
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are the repository version in `init.yaml` (see
+[release](docs/release.md)).
+
+## [Unreleased]
+
+### Added
+
+- The dev deploy takes its public values from oan-helm `environments/dev/values/participant-registry.yaml` (oan-helm#437, merged at
+  `33b2b03`), pinned by commit and SHA-256 in `ci/deploy/oan-chart.json`, and the chart is packaged with that overlay.
+  oan-helm has no participant-registry chart archive yet, so the pin names none (`0.0.0`, SHA-256 all zeros): a
+  develop build installs the chart it packaged, and a deploy by hand stops until a released archive is pinned.
+  The staging pipeline names `participant-registry.yaml` in place of DA's `da.yaml`; oan-helm has no such staging file
+  yet, so a staging build stops before it touches the cluster instead of deploying with DA's staging values.
+- The dev deploy installs the release on the first `develop` build and upgrades it after that (`helm upgrade --install`,
+  as the Livestock registry's dev deploy does). Only Helm's "release: not found" installs; any other error reading
+  the release stops the build. The Helm release is `participant-reg` (the platform chart refuses names over 18
+  characters); the namespace stays `participant-registry`.
+- An approved organisation is set up as a partner (`partner_setup.py`): the worker files and approves it in Partner
+  Management under its `ORG-` ID, with a public key whose private half is not kept, binds it in the Consent Manager to
+  the aggregation layer with the policy in `PARTNER_SETUP_CM_BINDING` (one binding: the Consent Manager allows one
+  per partner, and the registries are named in the scope ids), and then writes the organisation's `partner_id`. An organisation that stops being active is disabled there, and enabled again when it is active again.
+- The Keycloak worker (`keycloak_users.py`) makes the accounts of bank staff in the `partner` realm: username the
+  staff ID, attributes `staff_id` and `partner_id`, roles by staff role (Bank Admin `PARTNER_ADMIN`, the others
+  `PARTNER_OPERATOR`, set by `STAFF_KEYCLOAK_ROLES`), only once the organisation has its `partner_id`. A changed role
+  is carried to the account. Its settings are `STAFF_KEYCLOAK_*` (were `DA_KEYCLOAK_*`).
+- Local stack: Partner Management and the Consent Manager (built from their repositories at pinned commits), their
+  databases, and a `partner` realm; partner setup and the staff accounts are on.
+- A bank's first Bank Admin is entered in the Organisation registration form and approved with the bank: the Staff
+  register's master register is the Organisation register, so the platform links the admin to the organisation of
+  the same submission, and the worker fills in the admin's `ORG-` ID once the bank has one (`organisation_link.py`).
+- From testing: the entity type is just Bank for now; the Staff languages are A2C's (English, Amharic, Swahili, Oromo,
+  Tigrinya); the Staff register has no branch; the contact labels name the grievance officer and the operations
+  contact, and the contact groups are stacked so their labels show; the TIN label is "TIN"; the Partner ID sits below
+  the record header; the record tabs are labelled "Details"; Active again and Inactive are checked on change requests
+  only.
+- Local stack: the db-seed image builds from its own openg2p-data pin, and the old DA Keycloak worker is off.
+- The Staff register is the bank staff register: the people who act for an organisation, with A2C's fields for a team
+  member (three names, gender, language, work email and phone), the organisation (an Active organisation's `ORG-`
+  ID, kept for life), the role (Bank Admin, Bank Agent, Bank Helpdesk) and one woreda (required
+  for a Bank Agent). IDs are `PS-` and 10 digits; the register's ids and its AWE policies
+  (`registry.intake_form.pstaff`, `registry.change_request.pstaff`) are its own. An organisation cannot be made
+  Inactive while it has active staff. The Ministry fields (department, designation, reports to, Fayda ID, dates,
+  salutation, other phone numbers, home address) and the Ministry staff file import are gone, and so is
+  da-registry's DA intake policy in the AWE seed.
+- The Organisation register (mnemonic `Organisation`, IDs `ORG-` and 10 digits from the pool `organisation`): the
+  form (legal identity, registered address, contacts, KYC document, and a record header with the status and the
+  read-only Partner ID), A2C's field rules for a bank, one active organisation per TIN (checked on save, and a unique
+  index on active records), and its own AWE policies `registry.intake_form.org` and `registry.change_request.org`.
+  Not yet: file import, DCI output for A2C, and giving the Partner ID on approval.
+
+### Removed
+
+- The DA domain: the DA register and its child registers (education records, dependents), their forms, rules,
+  file import and DCI output; the DA Services push, push status and exceptions list; the DA reporting views and their
+  chart hooks; the sample DA loader; the DA sanity overlay; the DA import templates. da-registry's Ministry Staff
+  register stays, as the starting point for the bank staff register, with the rules every register of people shares
+  (required fields, dropdown values, one email and one phone number per person, approval only through the approval
+  task). The Keycloak worker and the sanity hooks are off in the dev deploy until the registry's own versions exist.
+
+### Changed
+
+- Started from [da-registry](https://github.com/Centre-for-Open-Societal-Systems/da-registry) `develop` at
+  `d17b942` (1.0.2), renamed for the Participant Registry: extension `participant-extension`
+  (`openg2p_registry_participant_extension`), chart `openg2p-participant-registry`, images under
+  `eoan/participant-registry`, release and namespace `participant-registry`. The DA domain is still in place and is
+  replaced by the Organisation and Staff registers in later changes.
