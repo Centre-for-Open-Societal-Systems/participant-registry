@@ -12,7 +12,8 @@ moving branch URL and no `--reuse-values`.
 | `repository` | `https://raw.githubusercontent.com/Centre-for-Open-Societal-Systems/oan-helm/<release commit>/repository/` |
 | `name`, `version` | chart `openg2p-participant-registry` and its release version |
 | `sha256` | SHA-256 of the chart archive `openg2p-participant-registry-<version>.tgz` |
-| `values.path`, `values.sha256`, `values.url` | public values `environments/dev/values/da.yaml` at the same commit, its SHA-256 and its URL (the URL must be the file at the `repository` commit) |
+| | No participant-registry archive is in oan-helm's `repository/` yet, so `version` is `0.0.0` and `sha256` all zeros: a develop build installs the chart it packaged and takes only the values from the pin, and a deploy by hand stops with "still a placeholder" until a released archive is pinned |
+| `values.path`, `values.sha256`, `values.url` | public values `environments/dev/values/participant-registry.yaml` at the same commit, its SHA-256 and its URL (the URL must be the file at the `repository` commit) |
 | `release`, `namespace` | the existing release `participant-reg` in namespace `participant-registry` |
 | `platformVersion` | registry-platform version of the chart's `openg2p-registry` dependency; must equal the images' `RP_VERSION` |
 
@@ -46,12 +47,13 @@ the platform version changes, `RP_VERSION` in the Jenkinsfile and the Dockerfile
 2. `repository` and `values.url`: replace the 40-hex commit with that commit. They must name the same commit.
 3. `version`: the released chart version.
 4. `sha256`: `sha256sum openg2p-participant-registry-<version>.tgz` of the archive at that commit.
-5. `values.sha256`: `sha256sum environments/dev/values/da.yaml` at that commit.
+5. `values.sha256`: `sha256sum environments/dev/values/participant-registry.yaml` at that commit.
 6. Run `python3 -m unittest discover -s test -p test_oan_chart.py` and
    `python3 ci/deploy/oan_chart.py prefetch registry`, which downloads and verifies both files.
 
-While the commit and the two SHA-256 values are all zeros, every chart operation fails with
-"still a placeholder", so a deploy cannot start from an unfinished pin.
+While the commit is all zeros, every operation fails with "still a placeholder", so a deploy cannot start from an
+unfinished pin. While only the archive's version and SHA-256 are placeholders, the values still verify and a develop build
+deploys; fetching the archive (a deploy by hand, `prefetch`, prod) fails the same way.
 
 **Object store and image CSP.** The public values name the Commons object store (`global.minioHost`, `minioSecure`; the credentials
 come from the `commons-minio` secret, the platform chart's default) and set the staff UI's `registry.staffUi.envVars.CSP_SRC_IMG`

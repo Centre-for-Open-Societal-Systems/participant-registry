@@ -26,7 +26,8 @@ promoted: [release](docs/release.md). What changed: [CHANGELOG.md](CHANGELOG.md)
 | Partner Management and Consent Manager entries when a bank is approved (`partner_setup.py`) | Done; tried locally, off on the clusters until the service account has the roles |
 | Keycloak worker: `partner` realm, staff ID and `partner_id`, role changes (`keycloak_users.py`) | Done; tried locally, off on the clusters until the partner realm client exists |
 | Staff API for A2C | To do |
-| Own AWE policies, sanity overlay, oan-helm chart and values, ECR, Jenkins | To do; the AWE seed still uses da-registry's policy ids and key |
+| New Dev values in oan-helm, and the dev pipeline pointed at them | Done (oan-helm#437); the first install waits on a cluster administrator's one-time setup |
+| Own AWE policies, sanity overlay, staging and ATI values, ECR, Jenkins | To do; the AWE seed still uses da-registry's policy ids and key |
 
 ## Layout
 

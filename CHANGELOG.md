@@ -8,6 +8,10 @@ Notable changes to the Participant Registry, newest first, in the format of
 
 ### Added
 
+- The dev deploy takes its public values from oan-helm `environments/dev/values/participant-registry.yaml` (oan-helm#437, merged at
+  `33b2b03`), pinned by commit and SHA-256 in `ci/deploy/oan-chart.json`, and the chart is packaged with that overlay.
+  oan-helm has no participant-registry chart archive yet, so the pin names none (`0.0.0`, SHA-256 all zeros): a
+  develop build installs the chart it packaged, and a deploy by hand stops until a released archive is pinned.
 - The dev deploy installs the release on the first `develop` build and upgrades it after that (`helm upgrade --install`,
   as the Livestock registry's dev deploy does). Only Helm's "release: not found" installs; any other error reading
   the release stops the build. The Helm release is `participant-reg` (the platform chart refuses names over 18
