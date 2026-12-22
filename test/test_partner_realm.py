@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+import urllib.parse
 from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -50,6 +51,9 @@ class FakeKeycloak(BaseHTTPRequestHandler):
             return self.reply(200, [{"id": "c1"}] if s["client"] else [])
         if path == "/clients/c1/protocol-mappers/models":
             return self.reply(200, s["mappers"])
+        if path.startswith("/clients/c1/roles/"):
+            name = urllib.parse.unquote(path.removeprefix("/clients/c1/roles/"))
+            return self.reply(200, {}) if name in s["clientRoles"] else self.reply(404)
         return self.reply(200, {}) if path.removeprefix("/roles/") in s["roles"] else self.reply(404)
 
     def do_POST(self):
@@ -58,6 +62,8 @@ class FakeKeycloak(BaseHTTPRequestHandler):
             return self.reply(200, {"access_token": "admin"})
         if "/protocol-mappers/" in self.path:
             s["mappers"].append(json.loads(raw))
+        elif "/clients/" in self.path:
+            s["clientRoles"].append(json.loads(raw)["name"])
         else:
             s["roles"].append(json.loads(raw)["name"])
         s["writes"] += 1
@@ -71,7 +77,7 @@ class FakeKeycloak(BaseHTTPRequestHandler):
 
 class PartnerRealmTests(unittest.TestCase):
     def setUp(self):
-        self.state = {"asked": 0, "realmAfter": 0, "writes": 0, "roles": [], "client": True,
+        self.state = {"asked": 0, "realmAfter": 0, "writes": 0, "roles": [], "client": True, "clientRoles": ["A2C Bank Admin"],
                       "mappers": [{"name": "email", "config": {"claim.name": "email"}}],
                       "profile": {"attributes": [EMAIL], "groups": [{"name": "g"}], "unmanagedAttributePolicy": "ENABLED"}}
         FakeKeycloak.state = self.state
@@ -80,11 +86,12 @@ class PartnerRealmTests(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 
-    def run_hook(self, wait="5", claims="{}"):
+    def run_hook(self, wait="5", claims="{}", client_roles="{}"):
         env = {"KEYCLOAK_URL": f"http://127.0.0.1:{self.server.server_port}/", "KEYCLOAK_USER": "admin",
                "KEYCLOAK_PASSWORD": "not-printed", "REALM": "partner", "WAIT_SECONDS": wait, "DELAY_SECONDS": "0.01",
                "ATTRIBUTES": '{"staff_id": "Staff ID", "partner_id": "Partner ID"}',
-               "ROLES": '["PARTNER_ADMIN", "PARTNER_OPERATOR"]', "TOKEN_CLAIMS": claims}
+               "ROLES": '["PARTNER_ADMIN", "PARTNER_OPERATOR"]', "TOKEN_CLAIMS": claims,
+               "CLIENT_ROLES": client_roles}
         out = io.StringIO()
         with mock.patch.dict(os.environ, env), redirect_stdout(out):
             self.assertEqual(hook.main(), 0)
@@ -123,6 +130,15 @@ class PartnerRealmTests(unittest.TestCase):
                          ("partner_id", "partner_id", "true"))
         writes = self.state["writes"]
         self.run_hook(claims=claims)
+        self.assertEqual(self.state["writes"], writes)
+
+    def test_a_client_that_is_there_gets_only_the_roles_it_lacks(self):
+        roles = '{"a2c-service": ["A2C Bank Admin", "A2C Bank Agent", "A2C Bank Helpdesk"]}'
+        out = self.run_hook(client_roles=roles)
+        self.assertEqual(self.state["clientRoles"], ["A2C Bank Admin", "A2C Bank Agent", "A2C Bank Helpdesk"])
+        self.assertIn("partner/a2c-service: role A2C Bank Admin is there", out)
+        writes = self.state["writes"]
+        self.run_hook(client_roles=roles)
         self.assertEqual(self.state["writes"], writes)
 
     def test_a_login_client_that_never_comes_does_not_fail_the_release(self):

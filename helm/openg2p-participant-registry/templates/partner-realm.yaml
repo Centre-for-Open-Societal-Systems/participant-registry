@@ -1,6 +1,6 @@
 {{- /*
   What the accounts of bank staff need in their Keycloak realm and keycloak-init cannot add: the user profile
-  attributes, the realm roles and the token claims in partnerRealm (files/partner-realm.py). Runs after every
+  attributes, the roles and the token claims in partnerRealm (files/partner-realm.py). Runs after every
   install and upgrade, adds what is missing and changes nothing else. partnerRealm.enabled false renders nothing.
 */ -}}
 {{- $c := .Values.partnerRealm | default dict -}}
@@ -59,6 +59,7 @@ spec:
             - { name: REALM, value: {{ $c.realm | default "partner" | quote }} }
             - { name: ATTRIBUTES, value: {{ $c.attributes | default dict | toJson | quote }} }
             - { name: ROLES, value: {{ $c.roles | default list | toJson | quote }} }
+            - { name: CLIENT_ROLES, value: {{ $c.clientRoles | default dict | toJson | quote }} }
             - { name: TOKEN_CLAIMS, value: {{ $c.tokenClaims | default dict | toJson | quote }} }
             - { name: WAIT_SECONDS, value: {{ $c.waitSeconds | default 600 | quote }} }
           volumeMounts:
