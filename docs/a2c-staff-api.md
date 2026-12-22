@@ -31,15 +31,16 @@ confidential client of the `staff` realm, with service accounts on, holding the
 client roles `Intake Officer` and `Data Editor` on
 `participant-registry-staff-portal` (it cannot approve). The registry treats the
 calls of this client as an *admin app's* when its client id is in the staff
-API's setting `STAFF_ADMIN_APP_CLIENT_IDS`. Locally the client is `a2c-backend`
-with the secret `dev-a2c-secret`; in an environment the Keycloak admin creates
-it and DevOps adds its id to the setting.
+API's setting `STAFF_ADMIN_APP_CLIENT_IDS`. The client is `a2c-service`
+everywhere. New Dev has it already, with its own secret, and commons-services gives
+it the two roles. Another environment needs it created first, by its Keycloak
+admin. The local stack makes it with the secret `dev-a2c-secret`.
 
 ```
 POST http://localhost:8090/realms/staff/protocol/openid-connect/token
 Content-Type: application/x-www-form-urlencoded
 
-grant_type=client_credentials&client_id=a2c-backend&client_secret=dev-a2c-secret
+grant_type=client_credentials&client_id=a2c-service&client_secret=dev-a2c-secret
 ```
 
 Send it on every call as `Authorization: Bearer <token>`.
