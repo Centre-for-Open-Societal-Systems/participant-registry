@@ -499,8 +499,8 @@ services:
       REGISTRY_STAFF_PORTAL_API_AWE_CALLBACK_SECRET_ID: ${AWE_REGISTRY_CALLBACK_SECRET_ID:-00000000-0000-4000-8000-000000000001}
       REGISTRY_STAFF_PORTAL_API_AWE_CALLBACK_HMAC_SECRET: ${AWE_REGISTRY_CALLBACK_HMAC_SECRET:-dev-registry-awe-callback-secret}
       # Admin apps: the clients that add and change staff for an organisation's admin, with no registry approval
-      # stage (participant-extension .../services/admin_apps.py). Local: a2c-backend (keycloak-init.sh).
-      STAFF_ADMIN_APP_CLIENT_IDS: ${STAFF_ADMIN_APP_CLIENT_IDS:-a2c-backend}
+      # stage (participant-extension .../services/admin_apps.py). Local: a2c-service (keycloak-init.sh).
+      STAFF_ADMIN_APP_CLIENT_IDS: ${STAFF_ADMIN_APP_CLIENT_IDS:-a2c-service}
     ports:
       - "${DA_REGISTRY_STAFF_API_PORT:-8101}:8000"
     healthcheck:

@@ -29,19 +29,19 @@ def token(**claims):
     return f"{part({'alg': 'RS256'})}.{part(claims)}.signature"
 
 
-A2C = token(azp="a2c-backend", preferred_username="service-account-a2c-backend")
+A2C = token(azp="a2c-service", preferred_username="service-account-a2c-service")
 OPERATOR = token(azp="participant-registry-staff-portal", preferred_username="nina.patel")
 
 
 @pytest.fixture(autouse=True)
 def admin_app_setting(monkeypatch):
-    monkeypatch.setenv(admin_apps.SETTING, "a2c-backend, other-app")
+    monkeypatch.setenv(admin_apps.SETTING, "a2c-service, other-app")
 
 
 # ------------------------------------------------------------ who is an admin app --
 def test_the_client_is_the_tokens_authorised_party():
-    assert admin_apps.token_client(A2C) == "a2c-backend"
-    assert admin_apps.token_client(token(client_id="a2c-backend")) == "a2c-backend"
+    assert admin_apps.token_client(A2C) == "a2c-service"
+    assert admin_apps.token_client(token(client_id="a2c-service")) == "a2c-service"
 
 
 def test_a_token_that_cannot_be_read_has_no_client():
@@ -50,7 +50,7 @@ def test_a_token_that_cannot_be_read_has_no_client():
 
 
 def test_admin_apps_are_the_listed_clients(monkeypatch):
-    assert admin_apps.admin_app_clients() == {"a2c-backend", "other-app"}
+    assert admin_apps.admin_app_clients() == {"a2c-service", "other-app"}
     assert admin_apps.is_admin_app(A2C)
     assert not admin_apps.is_admin_app(OPERATOR)
     assert not admin_apps.is_admin_app(None)
