@@ -17,6 +17,9 @@ Notable changes to the Participant Registry, newest first, in the format of
   app may change a person's name, phone, role and woreda, and status only, give Bank Agent or Bank Helpdesk only, and
   not change a Bank Admin's record. Contract: `docs/a2c-staff-api.md`.
 - The Keycloak worker carries a change of name to the account (`name_given`), as it does a change of role.
+- The chart can prepare the `partner` realm for the accounts of bank staff (`partnerRealm`, off by default): a hook after
+  every install and upgrade adds the user profile attributes `staff_id` and `partner_id` (admin only) and the realm
+  roles `PARTNER_ADMIN` and `PARTNER_OPERATOR` when they are missing, and changes nothing that is there.
 
 ### Fixed
 

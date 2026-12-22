@@ -304,3 +304,19 @@ sampleApproverPassword:
   image: python:3.11.14-slim
   imagePullSecrets: []
   waitSeconds: 600
+
+# The Keycloak realm of bank staff: the user profile attributes and realm roles their accounts need
+# (docs/keycloak-users.md), added after every install and upgrade when missing (templates/partner-realm.yaml).
+# Nothing that is there is changed. Off by default; an environment turns it on with STAFF_KEYCLOAK_USERS_ENABLED.
+partnerRealm:
+  enabled: false
+  realm: partner
+  attributes:
+    staff_id: Staff ID
+    partner_id: Partner ID
+  roles:
+    - PARTNER_ADMIN
+    - PARTNER_OPERATOR
+  image: python:3.11.14-slim
+  imagePullSecrets: []
+  waitSeconds: 600
