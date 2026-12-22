@@ -164,7 +164,9 @@ run, and only a later change is carried. A change of email is not carried.
    token, the client people sign in with needs a "User attribute" mapper for
    it. `partnerRealm.tokenClaims` names that client and the attribute, and the
    same job adds the mapper: `{partner-portal: [partner_id]}`. The client is
-   made by keycloak-init, as `staff-portal` is in the `staff` realm.
+   made by the keycloak-init of commons-services, as `staff-portal` is in the
+   `staff` realm. `partnerRealm.clientRoles` adds missing roles to a client the
+   same way, such as the A2C roles of bank staff on `a2c-service`.
 4. **The partner roles** `PARTNER_OPERATOR` and `PARTNER_ADMIN` in the realm.
    `partnerRealm.enabled` adds these too when missing.
 5. **The realm's email settings** (Realm settings → Email), by hand: Keycloak

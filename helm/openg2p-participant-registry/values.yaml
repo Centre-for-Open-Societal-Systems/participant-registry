@@ -317,8 +317,11 @@ partnerRealm:
   roles:
     - PARTNER_ADMIN
     - PARTNER_OPERATOR
-  # Attributes to put in the token of a client people sign in with, by client id, for example
-  # {partner-portal: [partner_id]}. Name only clients that keycloak-init creates: the job waits for them.
+  # Clients to complete, by client id; one that exists already gets what it lacks, and keeps its secret and
+  # settings. Name only clients that exist or that keycloak-init creates: the job waits for them.
+  # Roles, for example {a2c-service: [A2C Bank Admin]}.
+  clientRoles: {}
+  # Attributes to put in the token of a client people sign in with, for example {partner-portal: [partner_id]}.
   tokenClaims: {}
   image: python:3.11.14-slim
   imagePullSecrets: []

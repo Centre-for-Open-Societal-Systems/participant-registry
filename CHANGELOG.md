@@ -20,7 +20,9 @@ Notable changes to the Participant Registry, newest first, in the format of
 - The chart can prepare the `partner` realm for the accounts of bank staff (`partnerRealm`, off by default): a hook after
   every install and upgrade adds the user profile attributes `staff_id` and `partner_id` (admin only) and the realm
   roles `PARTNER_ADMIN` and `PARTNER_OPERATOR` when they are missing, and changes nothing that is there. It can also
-  put `partner_id` in the token of the client bank staff sign in with (`partnerRealm.tokenClaims`).
+  put `partner_id` in the token of the client bank staff sign in with (`partnerRealm.tokenClaims`) and add missing
+  roles to a client (`partnerRealm.clientRoles`), such as the A2C roles of bank staff. It never changes a client's
+  secret or settings.
 
 ### Fixed
 
