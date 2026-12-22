@@ -162,7 +162,9 @@ run, and only a later change is carried. A change of email is not carried.
    in its log when users may edit one that was there already.
 3. **The token.** For the Consent Manager and A2C to find `partner_id` in the
    token, the client people sign in with needs a "User attribute" mapper for
-   it. This is set on that client (A2C's), not by the registry.
+   it. `partnerRealm.tokenClaims` names that client and the attribute, and the
+   same job adds the mapper: `{partner-portal: [partner_id]}`. The client is
+   made by keycloak-init, as `staff-portal` is in the `staff` realm.
 4. **The partner roles** `PARTNER_OPERATOR` and `PARTNER_ADMIN` in the realm.
    `partnerRealm.enabled` adds these too when missing.
 5. **The realm's email settings** (Realm settings → Email), by hand: Keycloak

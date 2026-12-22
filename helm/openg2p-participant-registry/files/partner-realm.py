@@ -7,9 +7,13 @@ nothing that is there: the Consent Manager's partner portal uses the same realm.
 viewed and edited by admins only, because a user who could edit it could move their account to another
 person or another bank. An existing one that users may edit is reported, not changed.
 
+It also puts attributes in the token of a client people sign in with (TOKEN_CLAIMS), so that an app can read
+the person's partner_id. The client itself is keycloak-init's.
+
 Input: KEYCLOAK_URL, KEYCLOAK_USER and KEYCLOAK_PASSWORD (master realm, admin-cli), REALM, ATTRIBUTES (JSON
-object, name to display name), ROLES (JSON list of realm roles), WAIT_SECONDS (how long to wait for Keycloak
-and for keycloak-init to create the realm), DELAY_SECONDS.
+object, name to display name), ROLES (JSON list of realm roles), TOKEN_CLAIMS (JSON object, client id to
+the attributes in its token), WAIT_SECONDS (how long to wait for Keycloak and for keycloak-init to create the
+realm and those clients), DELAY_SECONDS.
 """
 import json
 import os
@@ -84,6 +88,26 @@ def add_roles(realm_url, realm, token, wanted):
         print(f"{realm}: added role {role}", flush=True)
 
 
+def add_token_claims(realm_url, realm, token, client, wanted):
+    """Add a mapper for each attribute the client's token lacks. False when the client does not exist (yet)."""
+    found = call("GET", f"{realm_url}/clients?{urllib.parse.urlencode({'clientId': client})}", token)
+    if not found:
+        return False
+    url = f"{realm_url}/clients/{found[0]['id']}/protocol-mappers/models"
+    claims = {(m.get("config") or {}).get("claim.name") for m in call("GET", url, token) or []}
+    for name in wanted:
+        if name in claims:
+            print(f"{realm}: {name} is in the token of {client}", flush=True)
+            continue
+        call("POST", url, token, body={
+            "name": name, "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper",
+            "config": {"user.attribute": name, "claim.name": name, "jsonType.label": "String",
+                       "access.token.claim": "true", "id.token.claim": "true", "userinfo.token.claim": "true",
+                       "introspection.token.claim": "true"}})
+        print(f"{realm}: added {name} to the token of {client}", flush=True)
+    return True
+
+
 def main():
     base = os.environ["KEYCLOAK_URL"].rstrip("/")
     realm = os.environ.get("REALM", "partner")
@@ -100,6 +124,13 @@ def main():
     token = admin(base, deadline, delay)
     add_attributes(realm_url, realm, token, json.loads(os.environ.get("ATTRIBUTES", "{}")))
     add_roles(realm_url, realm, token, json.loads(os.environ.get("ROLES", "[]")))
+    for client, claims in json.loads(os.environ.get("TOKEN_CLAIMS", "{}")).items():
+        while not add_token_claims(realm_url, realm, admin(base, deadline, delay), client, claims):
+            if time.monotonic() > deadline:
+                print(f"{realm}: client {client} does not exist, left for the next upgrade", flush=True)
+                break
+            print(f"{realm}: waiting for keycloak-init to create the client {client}", flush=True)
+            time.sleep(delay)
     return 0
 
 
