@@ -46,13 +46,20 @@ class FakeKeycloak(BaseHTTPRequestHandler):
             return self.reply(200, {}) if s["asked"] > s["realmAfter"] else self.reply(404)
         if path == "/users/profile":
             return self.reply(200, s["profile"])
+        if path.startswith("/clients?"):
+            return self.reply(200, [{"id": "c1"}] if s["client"] else [])
+        if path == "/clients/c1/protocol-mappers/models":
+            return self.reply(200, s["mappers"])
         return self.reply(200, {}) if path.removeprefix("/roles/") in s["roles"] else self.reply(404)
 
     def do_POST(self):
         s, raw = self.state, self.body()
         if "/protocol/" in self.path:
             return self.reply(200, {"access_token": "admin"})
-        s["roles"].append(json.loads(raw)["name"])
+        if "/protocol-mappers/" in self.path:
+            s["mappers"].append(json.loads(raw))
+        else:
+            s["roles"].append(json.loads(raw)["name"])
         s["writes"] += 1
         return self.reply(201)
 
@@ -64,7 +71,8 @@ class FakeKeycloak(BaseHTTPRequestHandler):
 
 class PartnerRealmTests(unittest.TestCase):
     def setUp(self):
-        self.state = {"asked": 0, "realmAfter": 0, "writes": 0, "roles": [],
+        self.state = {"asked": 0, "realmAfter": 0, "writes": 0, "roles": [], "client": True,
+                      "mappers": [{"name": "email", "config": {"claim.name": "email"}}],
                       "profile": {"attributes": [EMAIL], "groups": [{"name": "g"}], "unmanagedAttributePolicy": "ENABLED"}}
         FakeKeycloak.state = self.state
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), FakeKeycloak)
@@ -72,11 +80,11 @@ class PartnerRealmTests(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 
-    def run_hook(self, wait="5"):
+    def run_hook(self, wait="5", claims="{}"):
         env = {"KEYCLOAK_URL": f"http://127.0.0.1:{self.server.server_port}/", "KEYCLOAK_USER": "admin",
                "KEYCLOAK_PASSWORD": "not-printed", "REALM": "partner", "WAIT_SECONDS": wait, "DELAY_SECONDS": "0.01",
                "ATTRIBUTES": '{"staff_id": "Staff ID", "partner_id": "Partner ID"}',
-               "ROLES": '["PARTNER_ADMIN", "PARTNER_OPERATOR"]'}
+               "ROLES": '["PARTNER_ADMIN", "PARTNER_OPERATOR"]', "TOKEN_CLAIMS": claims}
         out = io.StringIO()
         with mock.patch.dict(os.environ, env), redirect_stdout(out):
             self.assertEqual(hook.main(), 0)
@@ -105,6 +113,23 @@ class PartnerRealmTests(unittest.TestCase):
         self.assertIn("WARNING: users can edit their own partner_id", out)
         self.assertIn(theirs, self.state["profile"]["attributes"])
         self.assertEqual([a["name"] for a in self.state["profile"]["attributes"]], ["email", "partner_id", "staff_id"])
+
+    def test_the_login_client_gets_the_partner_id_in_its_token_once(self):
+        claims = '{"partner-portal": ["partner_id"]}'
+        self.run_hook(claims=claims)
+        self.assertEqual([m["name"] for m in self.state["mappers"]], ["email", "partner_id"])
+        added = self.state["mappers"][1]["config"]
+        self.assertEqual((added["user.attribute"], added["claim.name"], added["access.token.claim"]),
+                         ("partner_id", "partner_id", "true"))
+        writes = self.state["writes"]
+        self.run_hook(claims=claims)
+        self.assertEqual(self.state["writes"], writes)
+
+    def test_a_login_client_that_never_comes_does_not_fail_the_release(self):
+        self.state["client"] = False
+        out = self.run_hook(wait="0.05", claims='{"partner-portal": ["partner_id"]}')
+        self.assertIn("client partner-portal does not exist, left for the next upgrade", out)
+        self.assertEqual(self.state["roles"], ["PARTNER_ADMIN", "PARTNER_OPERATOR"])
 
     def test_waits_for_the_realm(self):
         self.state["realmAfter"] = 3

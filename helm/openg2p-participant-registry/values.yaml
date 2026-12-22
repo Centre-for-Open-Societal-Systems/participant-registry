@@ -317,6 +317,9 @@ partnerRealm:
   roles:
     - PARTNER_ADMIN
     - PARTNER_OPERATOR
+  # Attributes to put in the token of a client people sign in with, by client id, for example
+  # {partner-portal: [partner_id]}. Name only clients that keycloak-init creates: the job waits for them.
+  tokenClaims: {}
   image: python:3.11.14-slim
   imagePullSecrets: []
   waitSeconds: 600

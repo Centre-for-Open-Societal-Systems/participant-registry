@@ -19,7 +19,8 @@ Notable changes to the Participant Registry, newest first, in the format of
 - The Keycloak worker carries a change of name to the account (`name_given`), as it does a change of role.
 - The chart can prepare the `partner` realm for the accounts of bank staff (`partnerRealm`, off by default): a hook after
   every install and upgrade adds the user profile attributes `staff_id` and `partner_id` (admin only) and the realm
-  roles `PARTNER_ADMIN` and `PARTNER_OPERATOR` when they are missing, and changes nothing that is there.
+  roles `PARTNER_ADMIN` and `PARTNER_OPERATOR` when they are missing, and changes nothing that is there. It can also
+  put `partner_id` in the token of the client bank staff sign in with (`partnerRealm.tokenClaims`).
 
 ### Fixed
 
