@@ -1,0 +1,74 @@
+{{- /*
+  What the accounts of bank staff need in their Keycloak realm and keycloak-init cannot add: the user profile
+  attributes and the realm roles in partnerRealm (files/partner-realm.py). Runs after every install and
+  upgrade, adds what is missing and changes nothing else. partnerRealm.enabled false renders nothing.
+*/ -}}
+{{- $c := .Values.partnerRealm | default dict -}}
+{{- $kc := (index (.Values.registry | default dict) "keycloak-init" | default dict).keycloak | default dict -}}
+{{- if $c.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-partner-realm
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ .Chart.Name }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: partner-realm
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "45"
+    helm.sh/hook-delete-policy: before-hook-creation
+data:
+  partner_realm.py: |
+{{ .Files.Get "files/partner-realm.py" | indent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-partner-realm
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ .Chart.Name }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: partner-realm
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "50"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: {{ add (int ($c.waitSeconds | default 600)) 300 }}
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- with $c.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: partner-realm
+          image: {{ $c.image | default "python:3.11.14-slim" | quote }}
+          command: [python, -B, /job/partner_realm.py]
+          env:
+            - { name: KEYCLOAK_URL, value: {{ tpl ($kc.url | default "http://commons-keycloak.commons.svc.cluster.local:80") $ | quote }} }
+            - { name: KEYCLOAK_USER, value: {{ $kc.user | default "admin" | quote }} }
+            - name: KEYCLOAK_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ tpl ($kc.existingSecret | default "commons-keycloak") $ | quote }}, key: {{ $kc.existingSecretKey | default "admin-password" | quote }} } }
+            - { name: REALM, value: {{ $c.realm | default "partner" | quote }} }
+            - { name: ATTRIBUTES, value: {{ $c.attributes | default dict | toJson | quote }} }
+            - { name: ROLES, value: {{ $c.roles | default list | toJson | quote }} }
+            - { name: WAIT_SECONDS, value: {{ $c.waitSeconds | default 600 | quote }} }
+          volumeMounts:
+            - { name: job, mountPath: /job, readOnly: true }
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+      volumes:
+        - name: job
+          configMap:
+            name: {{ .Release.Name }}-partner-realm
+            items:
+              - { key: partner_realm.py, path: partner_realm.py }
+{{- end }}

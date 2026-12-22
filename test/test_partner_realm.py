@@ -1,0 +1,138 @@
+"""The partner realm hook (files/partner-realm.py) against a fake Keycloak, and its chart render."""
+import copy
+import importlib.util
+import io
+import json
+import os
+import shutil
+import subprocess
+import threading
+import unittest
+from contextlib import redirect_stdout
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
+
+CHART = Path(__file__).resolve().parents[1] / "helm/openg2p-participant-registry"
+spec = importlib.util.spec_from_file_location("partner_realm", CHART / "files/partner-realm.py")
+hook = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(hook)
+
+ADMIN_ONLY = {"view": ["admin"], "edit": ["admin"]}
+EMAIL = {"name": "email", "displayName": "${email}", "permissions": {"view": ["admin", "user"], "edit": ["admin"]}}
+
+
+class FakeKeycloak(BaseHTTPRequestHandler):
+    state = None
+
+    def log_message(self, *_):
+        pass
+
+    def reply(self, code, body=None):
+        raw = b"" if body is None else json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def body(self):
+        return self.rfile.read(int(self.headers.get("Content-Length") or 0))
+
+    def do_GET(self):
+        s, path = self.state, self.path.removeprefix("/admin/realms/partner")
+        if path == "":
+            s["asked"] += 1
+            return self.reply(200, {}) if s["asked"] > s["realmAfter"] else self.reply(404)
+        if path == "/users/profile":
+            return self.reply(200, s["profile"])
+        return self.reply(200, {}) if path.removeprefix("/roles/") in s["roles"] else self.reply(404)
+
+    def do_POST(self):
+        s, raw = self.state, self.body()
+        if "/protocol/" in self.path:
+            return self.reply(200, {"access_token": "admin"})
+        s["roles"].append(json.loads(raw)["name"])
+        s["writes"] += 1
+        return self.reply(201)
+
+    def do_PUT(self):
+        self.state["profile"] = json.loads(self.body())
+        self.state["writes"] += 1
+        return self.reply(200, self.state["profile"])
+
+
+class PartnerRealmTests(unittest.TestCase):
+    def setUp(self):
+        self.state = {"asked": 0, "realmAfter": 0, "writes": 0, "roles": [],
+                      "profile": {"attributes": [EMAIL], "groups": [{"name": "g"}], "unmanagedAttributePolicy": "ENABLED"}}
+        FakeKeycloak.state = self.state
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), FakeKeycloak)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def run_hook(self, wait="5"):
+        env = {"KEYCLOAK_URL": f"http://127.0.0.1:{self.server.server_port}/", "KEYCLOAK_USER": "admin",
+               "KEYCLOAK_PASSWORD": "not-printed", "REALM": "partner", "WAIT_SECONDS": wait, "DELAY_SECONDS": "0.01",
+               "ATTRIBUTES": '{"staff_id": "Staff ID", "partner_id": "Partner ID"}',
+               "ROLES": '["PARTNER_ADMIN", "PARTNER_OPERATOR"]'}
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, env), redirect_stdout(out):
+            self.assertEqual(hook.main(), 0)
+        self.assertNotIn("not-printed", out.getvalue())
+        return out.getvalue()
+
+    def test_adds_what_is_missing_and_keeps_the_rest(self):
+        self.run_hook()
+        profile = self.state["profile"]
+        self.assertEqual(profile["attributes"][0], EMAIL)
+        self.assertEqual({a["name"]: a["permissions"] for a in profile["attributes"][1:]},
+                         {"staff_id": ADMIN_ONLY, "partner_id": ADMIN_ONLY})
+        self.assertEqual((profile["groups"], profile["unmanagedAttributePolicy"]), ([{"name": "g"}], "ENABLED"))
+        self.assertEqual(self.state["roles"], ["PARTNER_ADMIN", "PARTNER_OPERATOR"])
+
+    def test_a_second_run_writes_nothing(self):
+        self.run_hook()
+        after, writes = copy.deepcopy(self.state["profile"]), self.state["writes"]
+        self.run_hook()
+        self.assertEqual((self.state["profile"], self.state["writes"]), (after, writes))
+
+    def test_an_attribute_users_can_edit_is_reported_and_left(self):
+        theirs = {"name": "partner_id", "permissions": {"view": ["admin", "user"], "edit": ["admin", "user"]}}
+        self.state["profile"]["attributes"].append(theirs)
+        out = self.run_hook()
+        self.assertIn("WARNING: users can edit their own partner_id", out)
+        self.assertIn(theirs, self.state["profile"]["attributes"])
+        self.assertEqual([a["name"] for a in self.state["profile"]["attributes"]], ["email", "partner_id", "staff_id"])
+
+    def test_waits_for_the_realm(self):
+        self.state["realmAfter"] = 3
+        self.run_hook()
+        self.assertEqual(self.state["roles"], ["PARTNER_ADMIN", "PARTNER_OPERATOR"])
+
+    def test_a_realm_that_never_comes_does_not_fail_the_release(self):
+        self.state["realmAfter"] = 10**9
+        self.assertIn("the realm does not exist, left for the next upgrade", self.run_hook(wait="0.05"))
+        self.assertEqual(self.state["writes"], 0)
+
+
+@unittest.skipUnless(shutil.which("helm"), "helm not installed")
+class ChartRenderTests(unittest.TestCase):
+    def render(self, *args):
+        result = subprocess.run(["helm", "template", "participant-reg", str(CHART), "-n", "participant-registry", *args],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_off_by_default(self):
+        self.assertNotIn("partner-realm", self.render())
+
+    def test_on_renders_the_hook_with_the_script(self):
+        out = self.render("--set", "partnerRealm.enabled=true")
+        self.assertIn("name: participant-reg-partner-realm", out)
+        self.assertIn("def add_attributes(", out)
+        self.assertIn('\\"staff_id\\":\\"Staff ID\\"', out)
+
+
+if __name__ == "__main__":
+    unittest.main()
