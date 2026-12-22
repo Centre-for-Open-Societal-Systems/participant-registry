@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import threading
 import unittest
 from contextlib import redirect_stdout
@@ -119,8 +120,14 @@ class PartnerRealmTests(unittest.TestCase):
 @unittest.skipUnless(shutil.which("helm"), "helm not installed")
 class ChartRenderTests(unittest.TestCase):
     def render(self, *args):
-        result = subprocess.run(["helm", "template", "participant-reg", str(CHART), "-n", "participant-registry", *args],
-                                capture_output=True, text=True)
+        # Only this template with the chart's values, so it renders without the chart's dependencies (CI has none).
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("values.yaml", "files/partner-realm.py", "templates/partner-realm.yaml"):
+                (Path(tmp) / name).parent.mkdir(exist_ok=True)
+                shutil.copy(CHART / name, Path(tmp) / name)
+            (Path(tmp) / "Chart.yaml").write_text("apiVersion: v2\nname: openg2p-participant-registry\nversion: 0.0.0\n")
+            result = subprocess.run(["helm", "template", "participant-reg", tmp, "-n", "participant-registry", *args],
+                                    capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
