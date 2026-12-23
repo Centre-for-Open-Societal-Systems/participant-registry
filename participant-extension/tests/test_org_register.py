@@ -160,7 +160,11 @@ class FormAndRulesTests(unittest.TestCase):
 
 
 class BankAdminSectionTests(unittest.TestCase):
-    """The bank's first Bank Admin is entered with the bank, as a Staff register record."""
+    """The organisation's first admin is entered with it, as a Staff register record."""
+
+    def test_the_heading_names_no_type_of_organisation(self):
+        self.assertIn('"section-title": "Organisation Admin"', SQL)
+        self.assertNotIn('"section-title": "Bank', SQL)
 
     def test_the_section_saves_into_the_staff_register_and_is_on_the_intake_form(self):
         self.assertIn(f"('{ORG}','org_admin_section_05','{STAFF}',FALSE,'org_admin',", SQL)

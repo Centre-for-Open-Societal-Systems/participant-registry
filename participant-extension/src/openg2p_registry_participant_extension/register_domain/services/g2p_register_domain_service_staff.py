@@ -15,7 +15,8 @@ gender, language, and the role.
   the bank, in the Organisation registration form: the record is linked to that
   organisation (link_internal_record_id) and needs no ORG- ID yet; it is filled
   in once the organisation has one (organisation_link.py).
-* The role: one of ROLES, inside that organisation.
+* The role: one of ROLES, inside that organisation. Every one is a bank's role,
+  so it is refused for an organisation of another type.
 * The woreda: one woreda of Master Data, as the DA registry stores a place
   (the chain to the woreda, its names and its codes). Required for a Bank
   Agent, who is found for a lead by the farmer's woreda; optional for a Bank
@@ -63,6 +64,7 @@ PHONE_PATTERN = re.compile(r"^(\+251|0)?[1-9][0-9]{8}$")
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 ROLES = {"BANK_ADMIN": "Bank Admin", "BANK_AGENT": "Bank Agent", "BANK_HELPDESK": "Bank Helpdesk"}
+ROLES_ENTITY_TYPE = "BANK"  # the type of organisation ROLES are for
 # The language A2C talks to the person in: A2C's languages, as its Invite Team Member dropdown names them
 # (oan_a2c/api/auth.py, _LANGUAGE_DISPLAY_NAMES).
 LANGUAGES = {"en": "English", "am": "Amharic", "sw": "Swahili", "om": "Oromo", "ti": "Tigrinya"}
@@ -149,6 +151,29 @@ async def organisation_status(organisation_id: str) -> str | None:
     return None if row is None else str(row[0])
 
 
+async def organisation_type(organisation_id: str) -> str | None:
+    """The entity type of the organisation with this ORG- ID, its active record first."""
+    from openg2p_fastapi_common.context import dbengine
+
+    async with dbengine.get().connect() as conn:
+        return (
+            await conn.execute(
+                text(
+                    f'SELECT "entity_type" FROM "public"."{ORGANISATION_TABLE}" '
+                    'WHERE "functional_record_id" = :id ORDER BY ("record_status" = \'ACTIVE\') DESC LIMIT 1'
+                ),
+                {"id": organisation_id},
+            )
+        ).scalar()
+
+
+def role_type_problem(role: str, entity_type: str | None) -> str | None:
+    """Why this role cannot be given in an organisation of this type; None when it can."""
+    if not role or entity_type == ROLES_ENTITY_TYPE:
+        return None
+    return f"Role: {ROLES.get(role, role)} is a role in a bank, and this organisation is not a bank."
+
+
 def _text(record: dict, field: str) -> str:
     value = record.get(field)
     return "" if value is None else str(value).strip()
@@ -171,6 +196,7 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
             self._validate_required(record, sections, context)
             await self._woreda_reaches_new_role(record, sections)
             await self._validate_organisation(record)
+            await self._role_fits_the_organisation(record)
             await self._active_again_needs_an_active_organisation(record)
             # A renamed Master Data code (GENDER MALE -> Male) is stored as the list has it (choice_check.py).
             await move_renamed_codes(record, sections)
@@ -290,6 +316,21 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
         if status != "ACTIVE":
             validation_error(f"Organisation: {value} is not Active.")
         record["organisation_id"] = value
+
+    @staticmethod
+    async def _role_fits_the_organisation(record: dict) -> None:
+        """A bank's role for a bank's people only. A change of role alone does
+        not carry the organisation: the register's is read. A first admin has
+        no ORG- ID yet; the submit check compares the two (required_fields_mixin.py)."""
+        role = _text(record, "role")
+        if not role:
+            return
+        organisation_id = _text(record, "organisation_id") or _text(
+            await stored_values(change_target.get(), ["organisation_id"]), "organisation_id")
+        if ORGANISATION_ID_PATTERN.match(organisation_id):
+            problem = role_type_problem(role, await organisation_type(organisation_id))
+            if problem:
+                validation_error(problem)
 
     @staticmethod
     async def _active_again_needs_an_active_organisation(record: dict) -> None:

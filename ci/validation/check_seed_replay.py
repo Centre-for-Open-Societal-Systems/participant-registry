@@ -5,7 +5,8 @@ it fails. Takes the files the db-seed image ships, after the staff API image's o
 not touch any existing database. awe_meta_data/ belongs to the AWE database and is not run.
 
 On the same tables it then runs the worker's statement that links a bank's first Bank Admin to the
-bank (organisation_link.py), in both orders the two ID tasks can finish.
+bank (organisation_link.py), in both orders the two ID tasks can finish, and the two that pick what gets
+a partner (partner_setup.py) and an account (keycloak_users.py): a bank's only.
 """
 from __future__ import annotations
 
@@ -64,6 +65,36 @@ def check_first_admin_link(psql, fill_sql: str) -> None:
     psql(f"UPDATE g2p_register_staffs SET organisation_id = 'TEMP-{bank}' WHERE internal_record_id = '{admin}'")
     psql(f"UPDATE g2p_register_staffs SET organisation_id = '{org}' WHERE internal_record_id = '{other_admin}'")
     expect("a temporary ID copied before", org, org)
+
+
+# The worker's own tables and the statements that pick what is due, with values in place of their parameters.
+PICKS = """
+from openg2p_registry_participant_extension import keycloak_users as ku, partner_setup as ps
+for module in (ps, ku):
+    sql = module.PENDING
+    for name, value in (("max_attempts", "3"), ("delays", "'{60}'"), ("steps", "1"), ("batch", "50")):
+        sql = sql.replace(":" + name, value)
+    print(module.CREATE_TABLE, ";", sql.rstrip(), ";", "--next--")
+"""
+
+
+def check_only_banks(psql, picks: str) -> None:
+    """A bank and its staff are picked; an organisation of another type and its staff are not."""
+    psql("DELETE FROM g2p_register_staffs; DELETE FROM g2p_register_organisations")
+    ids = {name: str(uuid.uuid4()) for name in ("bank", "other", "bank staff", "other staff")}
+    common = "'test', 'ACTIVE', 'test', now(), 'test', now()"
+    columns = "search_text, record_status, created_by, created_at, last_approved_by, last_approved_at"
+    for number, (name, kind) in enumerate((("bank", "BANK"), ("other", "TEST_OTHER")), 1):
+        org = f"ORG-200000000{number}"
+        psql(f"INSERT INTO g2p_register_organisations (internal_record_id, functional_record_id, link_internal_record_id, "
+             f"entity_type, partner_id, {columns}) VALUES ('{ids[name]}', '{org}', '', '{kind}', '{org}', {common})")
+        psql(f"INSERT INTO g2p_register_staffs (internal_record_id, functional_record_id, link_internal_record_id, "
+             f"organisation_id, role, {columns}) VALUES ('{ids[name + ' staff']}', 'PS-200000000{number}', '', '{org}', "
+             f"'BANK_ADMIN', {common})")
+    for what, sql, wanted in zip(("partner", "account"), picks.split("--next--"), ("bank", "bank staff"), strict=False):
+        picked = [line.split("|")[0] for line in psql(sql).splitlines() if "|" in line]
+        if picked != [ids[wanted]]:
+            raise RuntimeError(f"Banks only, {what}: picked {picked}, not only the {wanted} {ids[wanted]}")
 
 
 def main() -> None:
@@ -131,6 +162,8 @@ def main() -> None:
             "docker", "run", "--rm", "--entrypoint", "python", API_IMAGE, "-c",
             "from openg2p_registry_participant_extension.organisation_link import FILL_SQL; print(FILL_SQL)"))
         print("first Bank Admin link PASS: the bank's ORG- ID in both orders, never its temporary ID")
+        check_only_banks(psql, command("docker", "run", "--rm", "--entrypoint", "python", API_IMAGE, "-c", PICKS))
+        print("banks only PASS: another type of organisation gets no partner, and its staff no account")
     finally:
         subprocess.run(["docker", "rm", "--force", container, database], capture_output=True)
         subprocess.run(["docker", "network", "rm", name], capture_output=True)
