@@ -1,4 +1,4 @@
-"""An approved organisation becomes a partner of OAN's partner APIs.
+"""An approved bank becomes a partner of OAN's partner APIs.
 
 A bank in the Organisation register needs three things before its staff can
 ask a farmer for consent and pull the farmer's data, and the registry sets up
@@ -93,13 +93,13 @@ CREATE_TABLE = f"""
     )
 """
 
-# Active organisations with their ORG- ID whose partner is not set up yet, or
+# Active banks (the policy is a bank's) with their ORG- ID whose partner is not set up yet, or
 # whose setup failed and is due again.
 PENDING = f"""
     SELECT o.internal_record_id, o.functional_record_id, o.legal_name
     FROM "public"."g2p_register_organisations" o
     LEFT JOIN "public"."{TABLE}" p ON p.internal_record_id = o.internal_record_id
-    WHERE o.record_status = 'ACTIVE'
+    WHERE o.record_status = 'ACTIVE' AND o.entity_type = 'BANK'
       AND o.functional_record_id LIKE 'ORG-%'
       AND (p.internal_record_id IS NULL
            OR (p.status = 'FAILED' AND p.attempts < :max_attempts

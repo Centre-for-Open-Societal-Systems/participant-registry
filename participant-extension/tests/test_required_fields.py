@@ -122,6 +122,25 @@ class TestGuard(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await svc.finalize_submission_with_session("sub", None), "final")
             sup.assert_awaited_once()
 
+    async def test_a_bank_admin_is_submitted_with_a_bank_only(self):
+        from openg2p_registry_core.errors import G2PRegistryException
+        for entity_type, passes in (("BANK", True), ("TEST_OTHER", False)):
+            svc = self._service()
+            org = mock.Mock(section_id="s1", records=[{"first_name": "A", "geo_lowest_level_value_id": "k1", "geo_code_hierarchy_json": {"hierarchy": [1]}, "entity_type": entity_type}])
+            admin = mock.Mock(section_id="s2", records=[{"role": "BANK_ADMIN"}])
+            svc._build_section_payloads = mock.AsyncMock(return_value=[org, admin])
+            svc._get_form_sections = mock.AsyncMock(return_value=[
+                mock.Mock(section_ui_schema=SCHEMA, section_id="s1", is_list=False, section_description="Organisation"),
+                mock.Mock(section_ui_schema={}, section_id="s2", is_list=False, section_description="Organisation Admin")])
+            with mock.patch.object(self.guard.G2PIntakeFormDataService, "finalize_submission_with_session", new=mock.AsyncMock(return_value="final")) as sup:
+                if passes:
+                    self.assertEqual(await svc.finalize_submission_with_session("sub", None), "final")
+                    continue
+                with self.assertRaises(G2PRegistryException) as ctx:
+                    await svc.finalize_submission_with_session("sub", None)
+                self.assertIn("Cannot submit for approval. Role: Bank Admin is a role in a bank", str(ctx.exception))
+                sup.assert_not_called()
+
     def test_install_puts_the_guard_first(self):
         from openg2p_fastapi_common.context import component_registry
         from openg2p_registry_core.services.intake_form_data_service import G2PIntakeFormDataService

@@ -11,8 +11,8 @@ It is **off by default**. Nothing changes in Keycloak until
 
 ## Which records get an account
 
-An Active staff record with its staff ID (`PS-`), whose organisation is Active
-and has its `partner_id`. The organisation gets its `partner_id` once it is set
+An Active staff record with its staff ID (`PS-`), whose organisation is an Active
+bank (entity type Bank: every role is a bank's) and has its `partner_id`. The organisation gets its `partner_id` once it is set
 up as a partner in Partner Management and the Consent Manager
 ([partner setup](partner-setup.md)); until then its staff wait, with no row in
 the table. An account must never carry a partner the partner APIs do not know.

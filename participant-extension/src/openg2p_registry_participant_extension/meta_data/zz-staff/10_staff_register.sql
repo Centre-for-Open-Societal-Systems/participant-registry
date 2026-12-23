@@ -1,10 +1,10 @@
--- Staff register: the people who act for an organisation, a bank's Bank Admins,
--- Bank Agents and Bank Helpdesk users.
+-- Staff register: the people who act for an organisation. The roles are a bank's
+-- today (Bank Admin, Bank Agent, Bank Helpdesk), and only for a bank's people.
 --
 -- The register stands on its own: everything of it is written out here (the
 -- register definition, the list / search / filter schema, the sections of the
 -- form, the record tab and the intake form). A Bank Admin adds people from A2C,
--- which submits them here. A bank's first Bank Admin is entered with the bank,
+-- which submits them here. An organisation's first admin is entered with it,
 -- in the Organisation registration form: the Staff register's master register is
 -- the Organisation register, so that record is linked to the organisation of the
 -- same submission and approved with it; its ORG- ID is filled in once the

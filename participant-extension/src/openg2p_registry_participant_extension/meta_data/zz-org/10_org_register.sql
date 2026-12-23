@@ -17,7 +17,7 @@
 -- The record header (section 00) shows the ORG- ID, the status and its reason,
 -- and below it the Partner ID the registry gives on approval (read-only).
 --
--- The bank's first Bank Admin is entered in the same form (section 05, a
+-- The organisation's first admin is entered in the same form (section 05, a
 -- section of the Staff register, whose master register is this one): the
 -- platform links that staff record to the organisation of the same submission,
 -- both are approved together, and the staff record's ORG- ID is filled in once
@@ -632,7 +632,7 @@ ON CONFLICT ("section_id") DO UPDATE SET
 -- The bank's first Bank Admin: a record of the Staff register, linked to the organisation of the
 -- same submission (the Staff register's master register is this one) and approved with it.
 INSERT INTO "public"."g2p_register_sections" ("register_id","section_id","section_register_id","is_core_section","section_mnemonic","section_description","documents_required","no_of_verifications_required","is_list","section_weightage","section_ui_schema","cr_auto_approve_for_bene_portal","cr_auto_approve_for_agent_portal","cr_auto_approve_for_staff_portal","cr_auto_approve_for_partner") VALUES
-('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','org_admin_section_05','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10',FALSE,'org_admin','First Bank Admin of the bank (a Staff register record)',FALSE,0,FALSE,0,
+('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','org_admin_section_05','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10',FALSE,'org_admin','First admin of the organisation (a Staff register record)',FALSE,0,FALSE,0,
 $org${
  "panels": [
   {
@@ -800,7 +800,7 @@ $org${
   }
  ],
  "section-id": "org_admin",
- "section-title": "Bank Admin",
+ "section-title": "Organisation Admin",
  "section-editable": true
 }$org$::jsonb,
 FALSE,FALSE,FALSE,FALSE)

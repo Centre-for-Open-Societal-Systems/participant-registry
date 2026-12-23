@@ -18,7 +18,7 @@ creates that account:
 - no sign-in secret: the registry never gives an account one, and no two
   accounts ever share one. The person sets their own through the invite mail.
 
-A record waits, without a row, until its organisation is Active and has its
+A record waits, without a row, until its organisation is an Active bank with its
 partner_id: an account must never carry a partner the partner APIs do not
 know.
 
@@ -180,8 +180,8 @@ EXISTING_COLUMNS = f"""
     WHERE table_schema = 'public' AND table_name = '{TABLE}'
 """
 
-# Active staff with their staff ID, whose organisation is Active and has its
-# partner_id, and who have no account yet or whose try failed and is due again.
+# Active staff with their staff ID, whose organisation is an Active bank (every
+# role is a bank's) and has its partner_id, and who have no account yet or whose try failed and is due again.
 PENDING = f"""
     SELECT s.internal_record_id, s.functional_record_id, s.first_name, s.middle_name, s.last_name,
            s.email, s.role, o.partner_id
@@ -190,7 +190,7 @@ PENDING = f"""
     LEFT JOIN "public"."{TABLE}" k ON k.internal_record_id = s.internal_record_id
     WHERE s.record_status = 'ACTIVE'
       AND s.functional_record_id IS NOT NULL AND s.functional_record_id NOT LIKE 'TEMP-%'
-      AND o.record_status = 'ACTIVE' AND COALESCE(o.partner_id, '') <> ''
+      AND o.record_status = 'ACTIVE' AND o.entity_type = 'BANK' AND COALESCE(o.partner_id, '') <> ''
       AND (k.internal_record_id IS NULL
            OR (k.status = 'FAILED' AND k.attempts < :max_attempts
                AND k.updated_at < now() - make_interval(secs => (CAST(:delays AS integer[]))[LEAST(k.attempts, :steps)])))

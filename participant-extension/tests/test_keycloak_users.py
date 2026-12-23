@@ -211,6 +211,9 @@ class StatementTests(unittest.TestCase):
         self.assertIn("s.record_status = 'ACTIVE'", ku.PENDING)
         self.assertIn("NOT LIKE 'TEMP-%'", ku.PENDING)
 
+    def test_only_the_staff_of_a_bank_are_taken(self):
+        self.assertIn("o.entity_type = 'BANK'", ku.PENDING)
+
     def test_a_record_already_done_is_not_taken_again_and_a_failure_waits_before_its_next_try(self):
         self.assertIn("k.internal_record_id IS NULL", ku.PENDING)
         self.assertIn("k.status = 'FAILED' AND k.attempts < :max_attempts", ku.PENDING)

@@ -24,6 +24,13 @@ Notable changes to the Participant Registry, newest first, in the format of
   roles to a client (`partnerRealm.clientRoles`), such as the A2C roles of bank staff. It never changes a client's
   secret or settings.
 
+### Changed
+
+- The registry is ready for organisations other than banks. The first admin's section of the Organisation form is
+  "Organisation Admin". Only a bank is set up as a partner with A2C's policy, only a bank's staff get a Keycloak account
+  and its roles, and a bank role is refused for the staff of another type of organisation. Nothing changes for banks,
+  the only entity type today.
+
 ### Fixed
 
 - A bank's first Bank Admin could be left with the bank's temporary ID (`TEMP-…`) and so get no account in Keycloak,

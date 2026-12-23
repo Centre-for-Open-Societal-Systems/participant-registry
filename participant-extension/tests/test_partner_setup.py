@@ -281,7 +281,7 @@ class RunTests(unittest.TestCase):
         self.assertIn("COALESCE(partner_id, '') = ''", ps.WRITE_PARTNER_ID)
 
     def test_only_active_banks_with_their_org_id_are_set_up(self):
-        self.assertIn("o.record_status = 'ACTIVE'", ps.PENDING)
+        self.assertIn("o.record_status = 'ACTIVE' AND o.entity_type = 'BANK'", ps.PENDING)
         self.assertIn("o.functional_record_id LIKE 'ORG-%'", ps.PENDING)
 
     def test_an_inactive_bank_is_disabled_and_suspended_and_enabled_again_later(self):
