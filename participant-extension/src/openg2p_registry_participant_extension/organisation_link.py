@@ -5,17 +5,13 @@ A bank's first Bank Admin is entered in the Organisation registration form
 register's master register is the Organisation register, so the platform links
 that staff record to the organisation of the same submission
 (link_internal_record_id) and writes both to their registers when the submission
-is approved. The organisation's ORG- ID does not exist then: the platform's
-worker allocates it afterwards (functional_id_allocation_worker), and the
-organisation has a temporary ID (TEMP-...) until then. So the staff record's
-organisation_id, the ORG- ID A2C reads, is filled in here, from the link, once
-the organisation has its ORG- ID.
+is approved. The organisation has a temporary ID (TEMP-...) until the platform's
+worker allocates its ORG- ID (functional_id_allocation_worker), so the staff
+record's organisation_id, the ORG- ID A2C reads, is filled in here, from the link.
 
 Run by the celery worker after each task that allocates or updates functional
-IDs (the package's task_postrun hook). The admin's own ID task may finish before
-the organisation's: only an ORG- ID is copied, never the temporary one. It
-writes an organisation_id that is empty, or a temporary one that an earlier
-version copied, so running it again changes nothing.
+IDs (the package's task_postrun hook); the admin's own may finish first. Only an
+ORG- ID is copied, and only over an empty or a temporary one.
 """
 
 import logging
