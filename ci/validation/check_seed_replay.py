@@ -3,6 +3,9 @@
 The seed job runs psql with ON_ERROR_STOP off, so a broken statement deploys without failing. Here
 it fails. Takes the files the db-seed image ships, after the staff API image's own migration. Does
 not touch any existing database. awe_meta_data/ belongs to the AWE database and is not run.
+
+On the same tables it then runs the worker's statement that links a bank's first Bank Admin to the
+bank (organisation_link.py), in both orders the two ID tasks can finish.
 """
 from __future__ import annotations
 
@@ -23,6 +26,44 @@ def command(*args: str, data: bytes | None = None) -> str:
     if result.returncode:
         raise RuntimeError((result.stderr or result.stdout).decode(errors="replace")[-4000:])
     return result.stdout.decode(errors="replace")
+
+
+def check_first_admin_link(psql, fill_sql: str) -> None:
+    """The admin gets the bank's ORG- ID, never its temporary one, whichever ID task finishes first."""
+    bank, other_bank, admin, other_admin = (str(uuid.uuid4()) for _ in range(4))
+    org, other_org = "ORG-1000000001", "ORG-1000000002"
+
+    def expect(step: str, *wanted: str) -> None:
+        psql(fill_sql)
+        for record, value in zip((admin, other_admin), wanted, strict=True):
+            found = psql("SELECT coalesce(organisation_id, '') FROM g2p_register_staffs "
+                         f"WHERE internal_record_id = '{record}'").strip()
+            if found != value:
+                raise RuntimeError(f"First Bank Admin link, {step}: organisation_id is {found!r}, not {value!r}")
+
+    def give_id(table: str, record: str, value: str) -> None:
+        psql(f"UPDATE {table} SET functional_record_id = '{value}' WHERE internal_record_id = '{record}'")
+
+    def add(table: str, record: str, link: str) -> None:
+        psql(f"INSERT INTO {table} (internal_record_id, functional_record_id, link_internal_record_id, record_status, "
+             "created_by, created_at, last_approved_by, last_approved_at) "
+             f"VALUES ('{record}', 'TEMP-{record}', '{link}', 'ACTIVE', 'test', now(), 'test', now())")
+
+    for record in (bank, other_bank):
+        add("g2p_register_organisations", record, "")
+    for record, link in ((admin, bank), (other_admin, other_bank)):
+        add("g2p_register_staffs", record, link)
+
+    give_id("g2p_register_staffs", admin, "PS-1000000001")
+    expect("the admin's ID first", "", "")
+    give_id("g2p_register_organisations", bank, org)
+    expect("then the bank's", org, "")
+    give_id("g2p_register_organisations", other_bank, other_org)
+    expect("the bank's ID first", org, other_org)
+    # A temporary ID that an earlier version copied is replaced; a real one is kept.
+    psql(f"UPDATE g2p_register_staffs SET organisation_id = 'TEMP-{bank}' WHERE internal_record_id = '{admin}'")
+    psql(f"UPDATE g2p_register_staffs SET organisation_id = '{org}' WHERE internal_record_id = '{other_admin}'")
+    expect("a temporary ID copied before", org, org)
 
 
 def main() -> None:
@@ -84,6 +125,12 @@ def main() -> None:
         if changed:
             raise RuntimeError(f"A second seed run changed: {', '.join(changed)}")
         print(f"seed replay PASS: {len(files)} files, run twice; {len(second)} tables, none changed by the second run")
+
+        # The statement of the image under test, as the worker runs it.
+        check_first_admin_link(psql, command(
+            "docker", "run", "--rm", "--entrypoint", "python", API_IMAGE, "-c",
+            "from openg2p_registry_participant_extension.organisation_link import FILL_SQL; print(FILL_SQL)"))
+        print("first Bank Admin link PASS: the bank's ORG- ID in both orders, never its temporary ID")
     finally:
         subprocess.run(["docker", "rm", "--force", container, database], capture_output=True)
         subprocess.run(["docker", "network", "rm", name], capture_output=True)

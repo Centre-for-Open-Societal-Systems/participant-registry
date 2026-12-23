@@ -26,6 +26,9 @@ Notable changes to the Participant Registry, newest first, in the format of
 
 ### Fixed
 
+- A bank's first Bank Admin could be left with the bank's temporary ID (`TEMP-…`) and so get no account in Keycloak,
+  when the worker gave the admin their ID before the bank. Only an `ORG-` ID is copied now, and a temporary one copied
+  before is replaced (`organisation_link.py`).
 - The partner API's DCI search fields were set under `DCI_EXPRESSION_ALLOWED_FIELDS`, a name the platform has
   ignored since rc.557, and listed the DA registry's fields. The chart and the local stack now set
   `DCI_ALLOWED_SEARCH_FIELDS` to the Staff register's: names, status, organisation, role, the place down to the
