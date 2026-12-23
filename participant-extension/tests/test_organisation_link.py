@@ -11,12 +11,13 @@ from openg2p_registry_participant_extension import organisation_link as link
 
 
 class FillTests(unittest.TestCase):
-    def test_it_fills_only_an_empty_org_id_from_an_organisation_that_has_one(self):
+    # Both orders of the two ID tasks run on a real database in ci/validation/check_seed_replay.py.
+    def test_it_copies_only_an_org_id_and_never_replaces_one(self):
         sql = link.FILL_SQL
         self.assertIn('UPDATE "public"."g2p_register_staffs"', sql)
         self.assertIn('s."link_internal_record_id"::text = o."internal_record_id"::text', sql)
-        self.assertIn("""COALESCE(s."organisation_id", '') = ''""", sql)
-        self.assertIn("""COALESCE(o."functional_record_id", '') <> ''""", sql)
+        self.assertIn("""(COALESCE(s."organisation_id", '') = '' OR s."organisation_id" LIKE 'TEMP-%')""", sql)
+        self.assertIn("""o."functional_record_id" LIKE 'ORG-%'""", sql)
         self.assertIn('SET "organisation_id" = o."functional_record_id"', sql)
 
     def test_it_reports_how_many_it_filled(self):
