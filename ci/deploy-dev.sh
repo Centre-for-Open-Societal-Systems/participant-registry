@@ -114,8 +114,8 @@ registry:
   celeryWorker:
     enabled: true
     image: {repository: '${IMAGE[celery]}', tag: '${TAG}'}
-    # Partner setup and the staff accounts (partner_setup.py, keycloak_users.py) stay off until the
-    # service accounts and the partner realm client exist (docs/partner-setup.md, docs/keycloak-users.md).
+    # Partner setup and the staff accounts (partner_setup.py, keycloak_users.py) are switched on by the
+    # pinned values, not here (docs/partner-setup.md, docs/keycloak-users.md).
   celeryBeat:
     enabled: true
     image: {repository: '${IMAGE[celery]}', tag: '${TAG}'}

@@ -133,9 +133,18 @@ When a staff member's role changes (a change request in the registry), the
 next run takes from the account the roles of the old role that the new one does
 not have, and gives those of the new one. The person gets them at their next
 sign-in. A failure is recorded in `account_error` and tried again after 15
-minutes. A change of name or email is not carried to Keycloak. A person who
-moves to another bank gets a new staff record, so an account's `partner_id`
-never changes.
+minutes. A person who moves to another bank gets a new staff record, so an
+account's `partner_id` never changes.
+
+## A changed name
+
+A change of name in the register (an operator's change request, or a Bank
+Admin's from A2C) is carried to the account the same way: the next run sets its
+first name and last name again (the first name, and the father's and
+grandfather's names). A2C reads the name from the token, so the person sees it
+at their next sign-in. The name the account holds is kept in `name_given`; an
+account made before that column existed takes its record's name at the first
+run, and only a later change is carried. A change of email is not carried.
 
 ## What an administrator sets up once
 
@@ -145,17 +154,24 @@ never changes.
    `manage-users`, `view-users`, `query-users`, `view-realm` (needed to give
    the partner roles, which are realm roles) and `view-clients` (needed to
    give client roles). Its secret goes in `STAFF_KEYCLOAK_CLIENT_SECRET`.
-2. **The attributes.** Add `staff_id` and `partner_id` to the realm's user
-   profile (Realm settings → User profile), with view and edit permission for
-   **admin only**. A user who could edit them could point their account at
-   another person, or another bank. On the clusters the Consent Manager's
-   keycloak-init already declares `partner_id`.
+2. **The attributes** `staff_id` and `partner_id` in the realm's user profile
+   (Realm settings → User profile), with edit permission for **admin only**. A
+   user who could edit them could point their account at another person, or
+   another bank. With `partnerRealm.enabled` the chart adds the missing ones
+   after every install and upgrade (`templates/partner-realm.yaml`), and warns
+   in its log when users may edit one that was there already.
 3. **The token.** For the Consent Manager and A2C to find `partner_id` in the
    token, the client people sign in with needs a "User attribute" mapper for
-   it. This is set on that client (A2C's), not by the registry.
-4. **The partner roles** `PARTNER_OPERATOR` and `PARTNER_ADMIN` exist in the
-   realm (the Consent Manager's realm setup makes them).
-5. **Settings of the celery worker** (Helm: `registry.celeryWorker.envVars`):
+   it. `partnerRealm.tokenClaims` names that client and the attribute, and the
+   same job adds the mapper: `{partner-portal: [partner_id]}`. The client is
+   made by the keycloak-init of commons-services, as `staff-portal` is in the
+   `staff` realm. `partnerRealm.clientRoles` adds missing roles to a client the
+   same way, such as the A2C roles of bank staff on `a2c-service`.
+4. **The partner roles** `PARTNER_OPERATOR` and `PARTNER_ADMIN` in the realm.
+   `partnerRealm.enabled` adds these too when missing.
+5. **The realm's email settings** (Realm settings → Email), by hand: Keycloak
+   keeps them per realm, so those of another realm are not used here.
+6. **Settings of the celery worker** (Helm: `registry.celeryWorker.envVars`):
 
 | Setting | Meaning |
 |---|---|
@@ -246,8 +262,8 @@ WHERE d.record_status = 'ACTIVE' AND d.functional_record_id NOT LIKE 'TEMP-%' AN
 
 ## Not covered
 
-- A later change of name or email in the register is not carried to the
-  account (a change of role is: "A changed role").
+- A later change of email in the register is not carried to the account (a
+  change of role or name is: "A changed role", "A changed name").
 - The email of a person who is inactive is free for a new person in the register, but their disabled
   account still holds it in Keycloak: the new person's account then fails with `already belongs to another
   record`. Change the email on the old account in Keycloak, or use another email.

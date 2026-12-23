@@ -98,7 +98,8 @@ def test_the_guard_defines_only_the_two_direct_calls():
 def test_the_installed_services_carry_the_guard_first(service_class):
     mro = service_class.__mro__
     platform = next(c for c in mro if c.__module__.startswith("openg2p_registry_core"))
-    assert direct_approval.DirectApprovalClosed in mro[:3]
+    # Behind the admin-app checks (admin_app_rules.py) and the service's own mixin, ahead of the platform.
+    assert direct_approval.DirectApprovalClosed in mro[:4]
     assert mro.index(direct_approval.DirectApprovalClosed) < mro.index(platform)
 
 

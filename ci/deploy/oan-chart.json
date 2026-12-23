@@ -1,6 +1,6 @@
 {
   "registry": {
-    "repository": "https://raw.githubusercontent.com/Centre-for-Open-Societal-Systems/oan-helm/33b2b0371f5d084f0ab21380ea2609abdc6c4172/repository/",
+    "repository": "https://raw.githubusercontent.com/Centre-for-Open-Societal-Systems/oan-helm/59ac5116f8ad128770cf971612a13b0f094b58b0/repository/",
     "name": "openg2p-participant-registry",
     "version": "0.0.0",
     "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -10,8 +10,8 @@
     "promotionReady": true,
     "values": {
       "path": "environments/dev/values/participant-registry.yaml",
-      "sha256": "cec4d77e7c905aaec6f9b597e7cd8fbe532777241cf5db1b2d42a35405a4b1d5",
-      "url": "https://raw.githubusercontent.com/Centre-for-Open-Societal-Systems/oan-helm/33b2b0371f5d084f0ab21380ea2609abdc6c4172/environments/dev/values/participant-registry.yaml"
+      "sha256": "f9f974fccfc0c77b007c794ea0e5ab9d7c904289b59ff0383e45916046fee5a5",
+      "url": "https://raw.githubusercontent.com/Centre-for-Open-Societal-Systems/oan-helm/59ac5116f8ad128770cf971612a13b0f094b58b0/environments/dev/values/participant-registry.yaml"
     },
     "platformVersion": "1.2.2-rc.614"
   }

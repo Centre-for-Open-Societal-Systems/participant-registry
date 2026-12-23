@@ -66,6 +66,10 @@ registry:
       KEYCLOAK_BASE_URL: https://keycloak.development.oanstaging.com
       REGISTRY_STAFF_PORTAL_API_MASTER_DATA_DB_HOSTNAME: commons-postgresql.commons.svc.cluster.local
       REGISTRY_CORE_MASTER_DATA_DB_HOSTNAME: commons-postgresql.commons.svc.cluster.local
+      # Admin apps (A2C): the staff realm client ids that add and change staff for an organisation's admin with no
+      # registry approval stage (docs/a2c-staff-api.md). Empty: no admin app, the admin form is refused to everyone
+      # and every change keeps its stages. An environment's values name A2C's client once it exists.
+      STAFF_ADMIN_APP_CLIENT_IDS: ''
     image:
       repository: ''
       tag: ''
@@ -76,7 +80,10 @@ registry:
   partnerApi:
     envVars:
       REGISTRY_PARTNER_API_APPLICATION_REFERENCE_FORMAT: '{DATE:%Y%b%d|upper}-{SECONDS:5}-{RAND:4}'
-      REGISTRY_PARTNER_API_DCI_EXPRESSION_ALLOWED_FIELDS: '["functional_record_id","first_name","middle_name","last_name","given_name","gender","birth_date","foundational_id","record_name","record_status","search_text","marital_status","income_level","education_level","residency_status","disability_status","displacement_status","region_name","zone_name","woreda_name","kebele_name","geo_lowest_level_value_id","position","specialisation","upstream_reference"]'
+      # DCI expression search (A2C lists an organisation's staff, and the Bank Agents of a woreda): the
+      # Staff register's fields. rc.557 and later read DCI_ALLOWED_SEARCH_FIELDS; the old name
+      # DCI_EXPRESSION_ALLOWED_FIELDS is ignored.
+      REGISTRY_PARTNER_API_DCI_ALLOWED_SEARCH_FIELDS: '["functional_record_id","first_name","middle_name","last_name","record_name","record_status","search_text","last_approved_at","organisation_id","role","region_name","zone_name","woreda_name","region_code","zone_code","woreda_code","geo_lowest_level_value_id"]'
       REGISTRY_PARTNER_API_KEYMANAGER_API_BASE_URL: http://commons-services-keymanager.commons.svc.cluster.local/v1/keymanager
       REGISTRY_PARTNER_API_DB_HOSTNAME: commons-postgresql.commons.svc.cluster.local
       REGISTRY_PARTNER_API_MASTER_DATA_API_URL: http://commons-services-master-data-api.commons.svc.cluster.local
@@ -294,6 +301,28 @@ sampleApproverPassword:
   users:
     - alex.carter
     - nina.patel
+  image: python:3.11.14-slim
+  imagePullSecrets: []
+  waitSeconds: 600
+
+# The Keycloak realm of bank staff: the user profile attributes and realm roles their accounts need
+# (docs/keycloak-users.md), added after every install and upgrade when missing (templates/partner-realm.yaml).
+# Nothing that is there is changed. Off by default; an environment turns it on with STAFF_KEYCLOAK_USERS_ENABLED.
+partnerRealm:
+  enabled: false
+  realm: partner
+  attributes:
+    staff_id: Staff ID
+    partner_id: Partner ID
+  roles:
+    - PARTNER_ADMIN
+    - PARTNER_OPERATOR
+  # Clients to complete, by client id; one that exists already gets what it lacks, and keeps its secret and
+  # settings. Name only clients that exist or that keycloak-init creates: the job waits for them.
+  # Roles, for example {a2c-service: [A2C Bank Admin]}.
+  clientRoles: {}
+  # Attributes to put in the token of a client people sign in with, for example {partner-portal: [partner_id]}.
+  tokenClaims: {}
   image: python:3.11.14-slim
   imagePullSecrets: []
   waitSeconds: 600

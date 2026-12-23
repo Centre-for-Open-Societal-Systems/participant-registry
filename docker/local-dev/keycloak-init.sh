@@ -414,6 +414,23 @@ ensure_client "da-services-backend" \
 assign_client_role "service-account-da-services-backend" "participant-registry-staff-portal" "Intake Officer"
 assign_client_role "service-account-da-services-backend" "participant-registry-staff-portal" "Data Editor"
 assign_client_role "service-account-da-services-backend" "participant-registry-staff-portal" "Integration Manager"
+# A2C calls the staff API server to server with this client's service account when
+# a Bank Admin adds or changes a person of their bank (docs/a2c-staff-api.md). It is
+# an admin app (STAFF_ADMIN_APP_CLIENT_IDS of the staff API): it adds people on the
+# Staff register's admin form and changes them with no registry approval stage.
+# Role Intake Officer: the form layout, save and finalize. Role Data Editor: view
+# the register, create and view change requests. It cannot approve. Local client
+# id and secret only; an environment's client is created by its Keycloak admin.
+KEYCLOAK_A2C_CLIENT_SECRET="${KEYCLOAK_A2C_CLIENT_SECRET:-dev-a2c-secret}"
+ensure_client "a2c-service" \
+  -s enabled=true \
+  -s publicClient=false \
+  -s secret="${KEYCLOAK_A2C_CLIENT_SECRET}" \
+  -s serviceAccountsEnabled=true \
+  -s standardFlowEnabled=false \
+  -s directAccessGrantsEnabled=false
+assign_client_role "service-account-a2c-service" "participant-registry-staff-portal" "Intake Officer"
+assign_client_role "service-account-a2c-service" "participant-registry-staff-portal" "Data Editor"
 # The db-seed sample loader submits the pack's sample DAs through the intake
 # API with the backend client's service account (docker/db-seed/load_sample_data.py).
 assign_client_role "service-account-participant-registry-backend" "participant-registry-staff-portal" "Intake Officer"
