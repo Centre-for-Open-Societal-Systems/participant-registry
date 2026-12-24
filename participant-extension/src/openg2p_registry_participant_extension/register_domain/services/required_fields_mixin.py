@@ -257,6 +257,12 @@ class RequiredFieldsMixin:
                 _add(found, name, problems(schema, {**parent, **record}, absent_is_missing=True))
         if found:
             validation_error("Cannot submit for approval. " + _sentence(found))
+        if "entity_type" in parent:  # an organisation and its first admin, in one submission
+            from .g2p_register_domain_service_staff import role_type_problem
+
+            problem = role_type_problem(parent.get("role"), parent["entity_type"])
+            if problem:
+                validation_error("Cannot submit for approval. " + problem)
         await self._check_contacts_at_submit(parent, session)
         return await super().finalize_submission_with_session(
             submission_id, session, finalized_by, bearer_token=bearer_token, requester_sub=requester_sub,

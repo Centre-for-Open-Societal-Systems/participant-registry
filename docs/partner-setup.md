@@ -13,9 +13,11 @@ The partner ID is the organisation's `ORG-` ID, the same everywhere: Partner Man
 Manager's `audience` and `partner_mgmt_id`, and the `partner_id` attribute of each staff account. The code is
 `participant-extension/src/openg2p_registry_participant_extension/partner_setup.py`; it runs in the celery worker.
 
+Only an organisation of entity type Bank is set up: the policy is for a bank's work.
+
 It is **off by default**. Nothing changes in either service until `PARTNER_SETUP_ENABLED` is `true`.
 
-## What happens when an organisation is approved
+## What happens when a bank is approved
 
 After the platform's worker gives the organisation its `ORG-` ID:
 

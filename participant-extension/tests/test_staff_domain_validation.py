@@ -52,7 +52,7 @@ def place(down_to: str) -> dict:
     return {"geo_lowest_level_value_id": value["lowest_level_value_id"], "geo_code_hierarchy_json": json.dumps(value)}
 
 
-def validate(record: dict, organisations=None, stored=None, target=None) -> dict:
+def validate(record: dict, organisations=None, stored=None, target=None, entity_type="BANK") -> dict:
     """Run every check the service runs, on one record. `organisations` maps an ORG- ID to its status."""
     organisations = {ORG: "ACTIVE"} if organisations is None else organisations
     required_fields.set_sections_for_tests(REG, SECTIONS)
@@ -60,6 +60,7 @@ def validate(record: dict, organisations=None, stored=None, target=None) -> dict
     try:
         # No database: nobody else holds the email or the phone number (test_contact_uniqueness has the rules).
         with mock.patch.object(staff, "organisation_status", mock.AsyncMock(side_effect=organisations.get)), \
+                mock.patch.object(staff, "organisation_type", mock.AsyncMock(return_value=entity_type)), \
                 mock.patch.object(staff, "stored_values", mock.AsyncMock(return_value=stored or {})), \
                 mock.patch.object(staff.contact_uniqueness, "find_owner", mock.AsyncMock(return_value=(None, None))):
             asyncio.run(Service.validate_domain_attributes(Service.__new__(Service), [record]))
@@ -128,6 +129,23 @@ class OrganisationTests(unittest.TestCase):
         refused(self, {"organisation_id": other}, "a staff member stays with their organisation",
                 organisations={ORG: "ACTIVE", other: "ACTIVE"}, stored={"organisation_id": ORG}, target="rec-1")
         validate({"organisation_id": ORG}, stored={"organisation_id": ORG}, target="rec-1")
+
+
+class RoleOfABankTests(unittest.TestCase):
+    MESSAGE = "is a role in a bank, and this organisation is not a bank."
+
+    def test_a_bank_role_is_refused_in_another_type_of_organisation(self):
+        for role, label in staff.ROLES.items():
+            refused(self, {"organisation_id": ORG, "role": role}, f"Role: {label} {self.MESSAGE}", entity_type="TEST_OTHER")
+            validate({"organisation_id": ORG, "role": role})
+
+    def test_a_change_of_role_alone_reads_the_registered_organisation(self):
+        change = {"stored": {"organisation_id": ORG, "role": "BANK_AGENT"}, "target": "rec-1"}
+        refused(self, {"role": "BANK_HELPDESK"}, self.MESSAGE, entity_type="TEST_OTHER", **change)
+        validate({"role": "BANK_HELPDESK"}, **change)
+
+    def test_other_details_can_still_be_changed(self):
+        validate({"first_name": "Abebe"}, stored={"organisation_id": ORG}, target="rec-1", entity_type="TEST_OTHER")
 
 
 class WoredaTests(unittest.TestCase):

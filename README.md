@@ -104,8 +104,9 @@ Active again. The ID is `ORG-` and 10 digits, from the ID generator pool
 `organisation`. The Partner ID is shown read-only on the record page; the
 registry gives it on approval (to do), and a save never sets it.
 
-The bank's first Bank Admin is entered in the same form, in its own section:
-names, gender, language, work email and phone, with the role Bank Admin. That
+The organisation's first admin is entered in the same form, in the section
+"Organisation Admin": names, gender, language, work email and phone, with the role, which is
+Bank Admin, the only one today; it is refused if the organisation is not a bank. That
 section saves into the Staff register, whose master register is the
 Organisation register, so the platform links the admin to the organisation of
 the same submission. One approval approves both. The admin gets a `PS-` ID, and
@@ -114,8 +115,9 @@ worker after the ID tasks).
 
 ## The Staff register
 
-The people who act for an organisation: a bank's Bank Admins, Bank Agents and
-Bank Helpdesk users. A Bank Admin adds people from A2C, which submits them here;
+The people who act for an organisation. The roles are a bank's today (Bank
+Admin, Bank Agent, Bank Helpdesk) and are refused, with their Keycloak account,
+for an organisation of another type. A Bank Admin adds people from A2C, which submits them here;
 a bank's first Bank Admin is entered with the bank (see above). The register started as da-registry's
 Ministry Staff register and keeps its mnemonic, `Staff`, so its classes keep
 their names; its ids, IDs and approval policies are the Participant Registry's

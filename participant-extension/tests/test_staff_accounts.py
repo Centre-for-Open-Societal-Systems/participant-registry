@@ -42,7 +42,7 @@ class OnlyStaffOfASetUpBankTests(unittest.TestCase):
     def test_a_staff_member_waits_for_an_active_bank_with_its_partner_id(self):
         self.assertIn('JOIN "public"."g2p_register_organisations" o ON o.functional_record_id = s.organisation_id',
                       ku.PENDING)
-        self.assertIn("o.record_status = 'ACTIVE' AND COALESCE(o.partner_id, '') <> ''", ku.PENDING)
+        self.assertIn("o.record_status = 'ACTIVE' AND o.entity_type = 'BANK' AND COALESCE(o.partner_id, '') <> ''", ku.PENDING)
         self.assertIn("o.partner_id", ku.PENDING.split("FROM")[0])
 
     def test_the_role_given_is_remembered_with_the_account(self):
