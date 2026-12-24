@@ -26,7 +26,7 @@ def call() {
                 steps {
                     checkout scm
                     withCredentials([
-                        file(credentialsId: 'staging-rke2-kubeconfig', variable: 'KUBECONFIG'),
+                        file(credentialsId: 'participant-registry-staging-kubeconfig', variable: 'KUBECONFIG'),
                         [$class: 'AmazonWebServicesCredentialsBinding', credentialsId: 'aws-ecr-creds'],
                         usernamePassword(credentialsId: 'oan-helm-fork-token', usernameVariable: 'GH_USER', passwordVariable: 'GH_TOKEN')
                     ]) {
