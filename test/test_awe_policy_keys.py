@@ -40,11 +40,11 @@ def test_registry_bindings_join_the_awe_policies():
     policies = {pid: (key, status, artifact) for pid, key, status, artifact in re.findall(
         rf"\('({UUID})', '([^']+)', \d+, '[^']*', NULL::text, '([a-z]+)', '([^']+)'", awe)}
     stages = {sid: (pid, int(order)) for sid, pid, order in re.findall(rf"\('({UUID})', '({UUID})', (\d+), '", awe)}
-    rules = re.findall(rf"\('({UUID})', '({UUID})', 'user', '", awe)
+    rules = re.findall(rf"\('({UUID})', '({UUID})', '(?:user|role)', '", awe)
     # The Organisation and Staff registers and their forms: change requests and registrations, and the Staff
     # register's second form, for admin apps (A2C).
     assert len(registers) == 2 and len(forms) == 3 and len(bindings) == 5
-    assert len(policies) == 5 and len(stages) == 9 and len(rules) >= 9
+    assert len(policies) == 7 and len(stages) == 13 and len(rules) >= 17
 
     by_key = {key: (status, artifact) for key, status, artifact in policies.values()}
     problems = []
@@ -64,7 +64,9 @@ def test_registry_bindings_join_the_awe_policies():
     problems += [("stage", "no AWE policy", sid) for sid, (pid, _) in stages.items() if pid not in policies]
     problems += [("rule", "no such stage", rid, sid) for rid, sid in rules if sid not in stages]
     problems += [("stage", "no approver rule", sid) for sid in stages if sid not in {s for _, s in rules}]
-    assert {key for *_, key in bindings} == {key for key, _, _ in policies.values()}
+    # The user-based Organisation policies are seeded for requests already opened under them.
+    unbound = {"registry.intake_form.org", "registry.change_request.org"}
+    assert {key for *_, key in bindings} == {key for key, _, _ in policies.values()} - unbound
     assert not problems, problems
 
 
