@@ -32,8 +32,9 @@
 -- register_domain/id_generator.
 --
 -- Approval: registering an organisation and changing one each have a policy of
--- their own, registry.intake_form.org and registry.change_request.org, two
--- stages each (awe_meta_data/60_organisation_approval.sql).
+-- their own, registry.intake_form.org.validator-supervisor and
+-- registry.change_request.org.validator-supervisor, two stages each, approved by
+-- role (awe_meta_data/60_organisation_approval.sql).
 
 -- 1. Register definition
 INSERT INTO "public"."g2p_register_definitions" ("register_id","register_mnemonic","register_subject","register_description","master_register_id","register_rank","functional_id_generation_required","register_purpose","program_id","program_mnemonic","register_icon","has_image","dedup_is_enabled","dedup_threshold_score","completion_score_required","outgest_applicable","requires_registrant_authentication","registrant_authentication_validity_days","registrant_re_auth_warning_days_before") VALUES
@@ -846,8 +847,8 @@ ON CONFLICT ("tab_section_id") DO UPDATE SET
 
 -- 6. Approval: the register's own two policies (awe_meta_data/60_organisation_approval.sql)
 INSERT INTO "public"."g2p_registry_awe_policy_configurations" ("awe_policy_config_id","policy_scope","register_id","intake_form_id","section_id","policy_type","policy_key","context_field_names") VALUES
-('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b30','REGISTER','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','','','registry.change_request','registry.change_request.org',NULL),
-('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b31','INTAKE_FORM','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b11','','registry.intake_form','registry.intake_form.org',NULL)
+('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b30','REGISTER','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','','','registry.change_request','registry.change_request.org.validator-supervisor',NULL),
+('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b31','INTAKE_FORM','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b11','','registry.intake_form','registry.intake_form.org.validator-supervisor',NULL)
 ON CONFLICT ("awe_policy_config_id") DO UPDATE SET
     "policy_scope" = EXCLUDED."policy_scope", "register_id" = EXCLUDED."register_id",
     "intake_form_id" = EXCLUDED."intake_form_id", "section_id" = EXCLUDED."section_id",

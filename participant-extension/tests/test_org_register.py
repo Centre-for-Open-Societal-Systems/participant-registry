@@ -195,9 +195,9 @@ class BankAdminSectionTests(unittest.TestCase):
 
 class ApprovalTests(unittest.TestCase):
     def test_registration_and_change_have_their_own_policies(self):
-        self.assertIn(f"'REGISTER','{ORG}','','','registry.change_request','registry.change_request.org',NULL", SQL)
-        self.assertIn(f"'INTAKE_FORM','{ORG}','{FORM}','','registry.intake_form','registry.intake_form.org'", SQL)
-        for key in ("registry.intake_form.org", "registry.change_request.org"):
+        self.assertIn(f"'REGISTER','{ORG}','','','registry.change_request','registry.change_request.org.validator-supervisor',NULL", SQL)
+        self.assertIn(f"'INTAKE_FORM','{ORG}','{FORM}','','registry.intake_form','registry.intake_form.org.validator-supervisor'", SQL)
+        for key in ("registry.intake_form.org.validator-supervisor", "registry.change_request.org.validator-supervisor"):
             self.assertIn(f"'{key}', 1, ", AWE)
 
     def test_the_awe_ids_are_the_registrys_own(self):
