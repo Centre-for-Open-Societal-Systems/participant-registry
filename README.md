@@ -81,8 +81,8 @@ is checked, so a record keeps the value it already has.
 
 The organisations that work with OAN, starting with banks. Operators register
 one after its on-ground check and its MOU with ATI; two registry approvers then
-approve it (`registry.intake_form.org`), and a change to it
-(`registry.change_request.org`), in AWE.
+approve it (`registry.intake_form.org.validator-supervisor`: Intake Validator, then Data Supervisor), and a change to it
+(`registry.change_request.org.validator-supervisor`: Data Validator, then Data Supervisor), in AWE.
 
 | What | Where |
 |---|---|
