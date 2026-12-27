@@ -1,8 +1,7 @@
-"""Entered dates use OpenG2P's native date widget in the Ethiopian calendar.
+"""Future Participant date fields use Gregorian inputs.
 
-The calendar is upstream's ("widget-data-format": {"calendar": "ethiopic"},
-registry-widgets 1.1.9-dev.17, platform 1.2 branch); no OAN widget replaces
-the date input. The metadata sets it on every editable date.
+Participant has no current editable date widget. This keeps the general seed
+setting and its check ready for a later date field without adding a widget.
 """
 
 import json
@@ -25,10 +24,11 @@ def test_no_overlay_replaces_the_date_widget():
         assert "EthiopianDateInput" not in text, path
 
 
-def test_metadata_sets_the_native_calendar_and_checks_it():
+def test_metadata_sets_gregorian_and_does_not_add_a_date_widget():
     text = SQL.read_text(encoding="utf-8")
-    assert "'{\"calendar\": \"ethiopic\"}'::jsonb" in text
-    assert "Staff-entered dates not on the native Ethiopian calendar" in text
+    assert "'{\"calendar\": \"gregory\"}'::jsonb" in text
+    assert "Staff-entered dates not on the Gregorian calendar" in text
+    assert "oan-ethiopian-twin" not in text
 
 
 def test_metadata_runs_after_every_other_overlay():
