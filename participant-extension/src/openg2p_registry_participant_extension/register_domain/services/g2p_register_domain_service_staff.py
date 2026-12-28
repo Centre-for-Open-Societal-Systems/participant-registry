@@ -38,10 +38,10 @@ from openg2p_registry_core.services import G2PRegisterDomainService
 from sqlalchemy import text
 
 from ... import contact_uniqueness
-from ...geo_codes import GEO_NAME_KEYS, geo_codes
 from . import location_depth
 from .change_target import change_target
 from .choice_check import move_renamed_codes, move_renamed_codes_when_applied
+from .derivations import FLAT_GEO_COLUMNS, GEO_LEVELS, derive_payload, derive_record, flatten_location, location_names
 from .domain_validation_utils import validation_error
 from .required_fields import condition_fields, describe, is_blank, load_sections, problems
 
@@ -77,23 +77,6 @@ REASON_MAX_LENGTH = 200
 # A record from the web intake form is filled in by a person; required fields
 # are checked for those. A record without a source counts as one.
 INTERACTIVE_SOURCES = {"WEB_INTAKE"}
-
-# The names and codes kept next to the woreda, for the list, its filters and A2C's search.
-GEO_LEVELS = ("region", "zone", "woreda", "kebele")
-FLAT_GEO_COLUMNS = tuple(f"{level}_name" for level in GEO_LEVELS) + tuple(f"{level}_code" for level in GEO_LEVELS)
-
-
-def location_names(chain) -> dict:
-    """The names and codes of the person's place, from its chain
-    (geo_code_hierarchy_json, a dict or its JSON text); every one None when
-    there is no place."""
-    chain = location_depth.chain_of(chain)
-    names = {}
-    for entry in (chain or {}).get("hierarchy") or []:
-        if isinstance(entry, dict):
-            level = str(entry.get("level_mnemonic") or entry.get("level") or "").strip().lower()
-            names[level] = next((entry.get(key) for key in GEO_NAME_KEYS if str(entry.get(key) or "").strip()), None)
-    return {**{f"{level}_name": names.get(level) for level in GEO_LEVELS}, **geo_codes(chain)}
 
 
 async def stored_values(record_id: str, fields: list[str]) -> dict:
@@ -192,7 +175,11 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
             self._validate_choice(record, "role", "Role", ROLES)
             self._validate_status(record)
             context = await self._condition_context(record, sections)
-            self._fit_location(record, sections, context)
+            await derive_record(
+                record,
+                phone_fields=("mobile_number",),
+                fit_location=lambda r: self._fit_location(r, sections, context),
+            )
             self._validate_required(record, sections, context)
             await self._woreda_reaches_new_role(record, sections)
             await self._validate_organisation(record)
@@ -201,7 +188,6 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
             # A renamed Master Data code (GENDER MALE -> Male) is stored as the list has it (choice_check.py).
             await move_renamed_codes(record, sections)
             await self._check_contacts_unique(record)
-            self._flatten_location(record)
 
     # ------------------------------------------------------------ validation --
     @staticmethod
@@ -449,14 +435,26 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
 
     @staticmethod
     def _flatten_location(record: dict) -> None:
-        """The names and codes next to the woreda follow it: taken from the
-        chain the record carries, emptied with the place."""
-        if "geo_lowest_level_value_id" not in record:
+        """The names and codes next to the woreda follow it."""
+        flatten_location(record)
+
+    async def _cut_location_for_payload(self, record: dict) -> None:
+        """Cut a kebele back to its woreda on the stored change-request row
+        before deriving its flat location names and codes."""
+        chain = location_depth.chain_of(record.get("geo_code_hierarchy_json"))
+        if not chain:
             return
-        if is_blank(record.get("geo_lowest_level_value_id")):
-            record.update({name: None for name in FLAT_GEO_COLUMNS})
-        elif location_depth.chain_of(record.get("geo_code_hierarchy_json")):
-            record.update(location_names(record["geo_code_hierarchy_json"]))
+        fitted = location_depth.cut(chain, "woreda")
+        if fitted is chain:
+            return
+        sections = await load_sections(STAFF_REGISTER_ID)
+        rule = location_depth.find_rule(sections)
+        if rule:
+            context = await self._condition_context(record, sections)
+            location_depth.fit_record(record, rule, context)
+        elif fitted is not None:
+            record["geo_code_hierarchy_json"] = fitted
+            record["geo_lowest_level_value_id"] = fitted["lowest_level_value_id"]
 
     # ------------------------------------------------ after a change request --
     async def pre_approve(self, change_request, session):
@@ -464,10 +462,16 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
         asked again when the change is applied: the value was free when the
         change request was made, and someone may have taken it while the
         request waited for its approvers. A renamed Master Data code (GENDER
-        MALE -> Male) is applied as the list has it (choice_check.py). The
-        names and codes are applied with the woreda they follow."""
+        MALE -> Male) is applied as the list has it (choice_check.py). Phones,
+        the woreda cut, and the names and codes are applied with the change
+        they follow."""
         await super().pre_approve(change_request, session)
-        await location_depth.flatten_when_applied(change_request, session, self._flatten_location)
+        await derive_payload(
+            change_request,
+            session,
+            phone_fields=("mobile_number",),
+            fit_location=self._cut_location_for_payload,
+        )
         await move_renamed_codes_when_applied(change_request, session, lambda: load_sections(STAFF_REGISTER_ID))
         message = await contact_uniqueness.taken_by_change_request(change_request, session)
         if message:
