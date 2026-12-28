@@ -40,9 +40,9 @@ import re
 from openg2p_registry_core.services import G2PRegisterDomainService
 from sqlalchemy import text
 
-from ...geo_codes import GEO_NAME_KEYS, geo_codes
 from . import location_depth
 from .change_target import change_target
+from .derivations import FLAT_GEO_COLUMNS, GEO_LEVELS, derive_payload, derive_record, flatten_location, location_names
 from .domain_validation_utils import validation_error
 from .required_fields import describe, is_blank, load_sections, problems
 
@@ -86,23 +86,6 @@ REASON_MAX_LENGTH = 200
 # A record from the web intake form is filled in by a person; required fields
 # are checked for those. A record without a source counts as one.
 INTERACTIVE_SOURCES = {"WEB_INTAKE"}
-
-# The names and codes kept next to the registered address, for the list and its filters.
-GEO_LEVELS = ("region", "zone", "woreda", "kebele")
-FLAT_GEO_COLUMNS = tuple(f"{level}_name" for level in GEO_LEVELS) + tuple(f"{level}_code" for level in GEO_LEVELS)
-
-
-def location_names(chain) -> dict:
-    """The names and codes of the registered address, from its chain
-    (geo_code_hierarchy_json, a dict or its JSON text); every one None when
-    there is no address."""
-    chain = location_depth.chain_of(chain)
-    names = {}
-    for entry in (chain or {}).get("hierarchy") or []:
-        if isinstance(entry, dict):
-            level = str(entry.get("level_mnemonic") or entry.get("level") or "").strip().lower()
-            names[level] = next((entry.get(key) for key in GEO_NAME_KEYS if str(entry.get(key) or "").strip()), None)
-    return {**{f"{level}_name": names.get(level) for level in GEO_LEVELS}, **geo_codes(chain)}
 
 
 # A TIN is held by an active organisation, or by an organisation submission that
@@ -206,13 +189,13 @@ class G2PRegisterDomainServiceOrganisation(G2PRegisterDomainService):
             await self._check_tin_unique(record)
             await self._active_again_keeps_the_tin_free(record)
             await self._inactive_has_no_active_staff(record)
-            self._flatten_location(record)
+            await derive_record(record, phone_fields=tuple(PHONE_LABELS))
 
     # ------------------------------------------------ after a change request --
     async def pre_approve(self, change_request, session):
-        """The names and codes are applied with the address they follow."""
+        """Phones and location names/codes are applied with the change they follow."""
         await super().pre_approve(change_request, session)
-        await location_depth.flatten_when_applied(change_request, session, self._flatten_location)
+        await derive_payload(change_request, session, phone_fields=tuple(PHONE_LABELS))
 
     # ------------------------------------------------------------ validation --
     @staticmethod
@@ -398,14 +381,8 @@ class G2PRegisterDomainServiceOrganisation(G2PRegisterDomainService):
 
     @staticmethod
     def _flatten_location(record: dict) -> None:
-        """The names and codes next to the registered address follow it: taken
-        from the chain the record carries, emptied with the address."""
-        if "geo_lowest_level_value_id" not in record:
-            return
-        if is_blank(record.get("geo_lowest_level_value_id")):
-            record.update({name: None for name in FLAT_GEO_COLUMNS})
-        elif location_depth.chain_of(record.get("geo_code_hierarchy_json")):
-            record.update(location_names(record["geo_code_hierarchy_json"]))
+        """The names and codes next to the registered address follow it."""
+        flatten_location(record)
 
     # --------------------------------------------------- search / record name --
     _NAME_KEYS = ("legal_name",)

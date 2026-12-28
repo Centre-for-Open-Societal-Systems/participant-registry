@@ -156,26 +156,6 @@ def levels_down_to(level: str) -> tuple[str, ...]:
     return names[: names.index(level) + 1] if level in names else names
 
 
-async def flatten_when_applied(change_request, session, flatten) -> None:
-    """A change request is applied as it was sent, not as it was checked: the
-    check runs on a copy, so the names and codes it derived are not in the
-    payload. `flatten` derives them again into the stored rows, so approval
-    writes them with the address."""
-    from openg2p_registry_core.models import G2PRegisterChangeRequestPayload
-    from sqlalchemy.orm.attributes import flag_modified
-
-    payload = await session.get(G2PRegisterChangeRequestPayload, change_request.change_request_id)
-    rows = [
-        row for row in ((payload.change_payload if payload else None) or [])
-        if isinstance(row, dict) and row.get("edit_action") not in ("NO_CHANGE", "DELETE")
-        and "geo_lowest_level_value_id" in row
-    ]
-    for row in rows:
-        flatten(row)
-    if rows:
-        flag_modified(payload, "change_payload")
-
-
 def fit_record(record: dict, rule: dict, context: dict | None = None) -> str | None:
     """Fit a record's location to its position, in place.
 
