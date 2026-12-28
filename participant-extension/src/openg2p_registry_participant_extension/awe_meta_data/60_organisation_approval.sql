@@ -2,27 +2,37 @@
 -- change to one (AWE).
 --
 -- Operators register a bank after its on-ground check and its MOU with ATI;
--- registry operators review it here, in two stages: First approval, then Second
--- approval, each completed by any one of its approvers (mode 'any-n', one
--- decision). A change to an organisation goes through the same two stages under
--- a policy of its own. The Organisation register names both policies in
--- meta_data/zz-org/10_org_register.sql.
+-- registry operators review it here, in two stages, each completed by any one of
+-- its approvers (mode 'any-n', one decision). The Organisation register names
+-- its two policies in meta_data/zz-org/10_org_register.sql:
 --
--- Two different people approve: Stage 1 = alex.carter, Stage 2 = nina.patel,
--- plus admin on both. These are the platform's example users; an environment's
--- approvers are configured in the AWE admin portal, and what is configured there
--- is kept: the named rules below are added only to a stage that has no approver
--- yet.
+-- * registry.intake_form.org.validator-supervisor: registering an organisation.
+--   Intake Validator, then Data Supervisor.
+-- * registry.change_request.org.validator-supervisor: a change to one.
+--   Data Validator, then Data Supervisor.
+--
+-- Operations Administrator can decide either stage. The roles are on the client
+-- of the Helm release, participant-reg-staff-portal. Self-approval and repeat
+-- approvers are allowed.
+--
+-- registry.intake_form.org and registry.change_request.org, approved by the
+-- platform's example users (alex.carter, nina.patel, admin), are no longer
+-- bound. They are still seeded for requests already opened under them.
+--
+-- An environment's approvers are configured in the AWE admin portal, and what is
+-- configured there is kept: the rules below are added only to a stage that has
+-- no approver yet.
 --
 -- The ids and keys are the Participant Registry's own (8b3e4f0a-...), so this
 -- seed never touches another registry's policies in the shared AWE.
--- Ids: policies ...5b40 (registration) and ...5b50 (change); stages ...5b41 /
--- ...5b42 and ...5b51 / ...5b52; approver rules ...5b43 to ...5b46 and ...5b53
--- to ...5b56.
+-- Ids: policies ...5b40 / ...5b50 (not bound) and ...5b60 (registration) /
+-- ...5b70 (change); each policy's stages and approver rules follow its id.
 WITH v("id","policy_key","version","name","description","status","artifact_type",
        "created_by","forbid_self_approval","forbid_repeat_approvers") AS (VALUES
     ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b40', 'registry.intake_form.org', 1, 'Approval of organisation registration', NULL::text, 'active', 'registry.intake_form', 'seed', FALSE, FALSE),
-    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b50', 'registry.change_request.org', 1, 'Approval of organisation changes', NULL::text, 'active', 'registry.change_request', 'seed', FALSE, FALSE)
+    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b50', 'registry.change_request.org', 1, 'Approval of organisation changes', NULL::text, 'active', 'registry.change_request', 'seed', FALSE, FALSE),
+    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b60', 'registry.intake_form.org.validator-supervisor', 1, 'Organisation registration: Intake Validator then Data Supervisor', NULL::text, 'active', 'registry.intake_form', 'seed', FALSE, FALSE),
+    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b70', 'registry.change_request.org.validator-supervisor', 1, 'Organisation change: Data Validator then Data Supervisor', NULL::text, 'active', 'registry.change_request', 'seed', FALSE, FALSE)
 ),
 inserted AS (
     INSERT INTO "public"."approval_policy" (
@@ -61,7 +71,11 @@ FROM (VALUES
     ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b41', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b40', 1, 'First approval', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW()),
     ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b42', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b40', 2, 'Second approval', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW()),
     ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b51', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b50', 1, 'First approval', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW()),
-    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b52', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b50', 2, 'Second approval', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW())
+    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b52', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b50', 2, 'Second approval', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW()),
+    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b61', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b60', 1, 'L1 - Intake Validator', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW()),
+    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b62', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b60', 2, 'L2 - Data Supervisor', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW()),
+    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b71', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b70', 1, 'L1 - Data Validator', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW()),
+    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b72', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b70', 2, 'L2 - Data Supervisor', 'any-n', 1, NULL, NULL, 'null', 'block', NULL, 'null', NOW(), NOW())
 ) AS v("id","policy_id","stage_order","name","mode","mode_value","sla_hours",
         "parallel_group","skip_if","on_empty","on_breach","escalation_rules_json",
         "created_at","updated_at")
@@ -82,7 +96,15 @@ FROM (VALUES
     ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b43', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b41', 'user', '{"user_id": "alex.carter"}', 'approver', 'FALSE', NOW(), NOW()),
     ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b45', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b42', 'user', '{"user_id": "nina.patel"}', 'approver', 'FALSE', NOW(), NOW()),
     ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b53', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b51', 'user', '{"user_id": "alex.carter"}', 'approver', 'FALSE', NOW(), NOW()),
-    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b55', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b52', 'user', '{"user_id": "nina.patel"}', 'approver', 'FALSE', NOW(), NOW())
+    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b55', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b52', 'user', '{"user_id": "nina.patel"}', 'approver', 'FALSE', NOW(), NOW()),
+    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b63', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b61', 'role', '{"role": "Intake Validator", "client": "participant-reg-staff-portal"}', 'approver', 'FALSE', NOW(), NOW()),
+    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b64', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b61', 'role', '{"role": "Operations Administrator", "client": "participant-reg-staff-portal"}', 'approver', 'FALSE', NOW(), NOW()),
+    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b65', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b62', 'role', '{"role": "Data Supervisor", "client": "participant-reg-staff-portal"}', 'approver', 'FALSE', NOW(), NOW()),
+    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b66', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b62', 'role', '{"role": "Operations Administrator", "client": "participant-reg-staff-portal"}', 'approver', 'FALSE', NOW(), NOW()),
+    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b73', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b71', 'role', '{"role": "Data Validator", "client": "participant-reg-staff-portal"}', 'approver', 'FALSE', NOW(), NOW()),
+    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b74', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b71', 'role', '{"role": "Operations Administrator", "client": "participant-reg-staff-portal"}', 'approver', 'FALSE', NOW(), NOW()),
+    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b75', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b72', 'role', '{"role": "Data Supervisor", "client": "participant-reg-staff-portal"}', 'approver', 'FALSE', NOW(), NOW()),
+    ('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b76', '8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b72', 'role', '{"role": "Operations Administrator", "client": "participant-reg-staff-portal"}', 'approver', 'FALSE', NOW(), NOW())
 ) AS v("id","stage_id","rule_type","rule_value","kind","required","created_at","updated_at")
 WHERE EXISTS (SELECT 1 FROM "public"."approval_stage" s WHERE s.id = v."stage_id")
   -- only a stage that has no approver yet: an environment's own approvers are not added to or replaced
