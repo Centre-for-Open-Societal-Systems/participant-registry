@@ -8,7 +8,7 @@ This page covers what a DA Services user can do in the DA registry staff API,
 and which DAs they can see.
 
 - **What they can do** comes from registry roles. These are Keycloak client
-  roles on `participant-registry-staff-portal`.
+  roles on `participant-reg-staff-portal`.
 - **Which DAs they see** comes from data policies. A data policy is a filter on
   DA records, held as a client role `DP_<mnemonic>`.
 
@@ -53,7 +53,7 @@ Who approves in a real environment is configuration, not code (decision of
 27-28 Oct 2026, Faiz / Asmit): after deployment an administrator edits the
 two DA policies in the AWE admin portal and replaces the example users, for
 instance with a `role` rule (a Keycloak client role such as Operations
-Administrator or Intake Validator on `participant-registry-staff-portal`; AWE's service
+Administrator or Intake Validator on `participant-reg-staff-portal`; AWE's service
 account needs `view-users` and `view-clients`) or with named users. Routing a
 Woreda's submissions to its own supervisor is the same kind of
 configuration once the approver roles exist per Woreda.
@@ -93,7 +93,7 @@ Administrator) can change any section of any DA, from the staff portal's Edit
 Details or through the API, and the change is applied without any approval.**
 So:
 
-- give those roles on `participant-registry-staff-portal` to the DA Services
+- give those roles on `participant-reg-staff-portal` to the DA Services
   Administrators only (they send the approved change);
 - DAs and Supervisors get a role that can read but not create a change request
   (for example Data Supervisor: `register:view`, `changeRequest:view`);
@@ -160,7 +160,7 @@ the registry **server to server with its service account**:
   user gets the client roles `Intake Officer` (form layout, register a DA,
   start a file import), `Data Editor` (view the register, create and view
   change requests) and `Integration Manager` (read what came in, for the status
-  of its pushes and the exceptions list) on `participant-registry-staff-portal`; it
+  of its pushes and the exceptions list) on `participant-reg-staff-portal`; it
   cannot approve. Token: `POST /realms/staff/protocol/openid-connect/token`
   with `grant_type=client_credentials`. In other environments DevOps creates
   the client with the same three roles.
