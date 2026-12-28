@@ -6,6 +6,12 @@ Notable changes to the Participant Registry, newest first, in the format of
 
 ## [Unreleased]
 
+### Changed
+
+- A staff member's work email, their sign-in, cannot be changed after registration: the record page shows it
+  disabled, and a change request that gives another value is refused (A2C-655; `docs/keycloak-users.md`, "The email
+  does not change").
+
 ### Added
 
 - A2C writes bank staff to the registry through the staff API with its own service account, as an *admin app*

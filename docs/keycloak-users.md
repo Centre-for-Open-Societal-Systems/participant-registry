@@ -144,7 +144,19 @@ first name and last name again (the first name, and the father's and
 grandfather's names). A2C reads the name from the token, so the person sees it
 at their next sign-in. The name the account holds is kept in `name_given`; an
 account made before that column existed takes its record's name at the first
-run, and only a later change is carried. A change of email is not carried.
+run, and only a later change is carried.
+
+## The email does not change
+
+The work email is the sign-in, so it is fixed once a person is registered: the
+record page shows it disabled, and a change request that gives another value is
+refused, also when an API sends it or when an older request is approved. The
+registration form still accepts it.
+
+When an address has to change, an administrator does it in both places: the
+user's email in Keycloak (`partner` realm, Users), and the `email` column of
+the person's row in `g2p_register_staffs`. The account, its roles and its
+links stay the same.
 
 ## What an administrator sets up once
 
@@ -262,8 +274,7 @@ WHERE d.record_status = 'ACTIVE' AND d.functional_record_id NOT LIKE 'TEMP-%' AN
 
 ## Not covered
 
-- A later change of email in the register is not carried to the account (a
-  change of role or name is: "A changed role", "A changed name").
+- Changing a registered person's email in the registry ("The email does not change").
 - The email of a person who is inactive is free for a new person in the register, but their disabled
   account still holds it in Keycloak: the new person's account then fails with `already belongs to another
   record`. Change the email on the old account in Keycloak, or use another email.

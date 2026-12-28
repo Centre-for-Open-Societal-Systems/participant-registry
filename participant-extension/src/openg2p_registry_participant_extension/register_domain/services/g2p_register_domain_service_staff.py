@@ -41,6 +41,7 @@ from ... import contact_uniqueness
 from ...geo_codes import GEO_NAME_KEYS, geo_codes
 from . import location_depth
 from .change_target import change_target
+from .fixed_fields import changed_fixed_field, changed_fixed_field_by_change_request
 from .choice_check import move_renamed_codes, move_renamed_codes_when_applied
 from .domain_validation_utils import validation_error
 from .required_fields import condition_fields, describe, is_blank, load_sections, problems
@@ -188,6 +189,7 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
             self._validate_names(record)
             self._validate_phone(record)
             self._validate_email(record)
+            await self._keep_fixed_fields(record, sections)
             self._validate_choice(record, "language", "Language", LANGUAGES)
             self._validate_choice(record, "role", "Role", ROLES)
             self._validate_status(record)
@@ -260,6 +262,14 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
         if not EMAIL_PATTERN.match(value):
             validation_error("Email: enter a valid email address, for example name@example.org.")
         record["email"] = value.lower()
+
+    @staticmethod
+    async def _keep_fixed_fields(record: dict, sections: list) -> None:
+        """A registered person's sign-in email stays as it is (fixed_fields.py)."""
+        record_id = change_target.get() or str(record.get("internal_record_id") or "")
+        message = await changed_fixed_field(REGISTER_TABLE, record_id, record, sections)
+        if message:
+            validation_error(message)
 
     @staticmethod
     def _validate_choice(record: dict, field: str, label: str, choices: dict) -> None:
@@ -467,6 +477,11 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
         MALE -> Male) is applied as the list has it (choice_check.py)."""
         await super().pre_approve(change_request, session)
         await move_renamed_codes_when_applied(change_request, session, lambda: load_sections(STAFF_REGISTER_ID))
+        fixed = await changed_fixed_field_by_change_request(
+            REGISTER_TABLE, change_request, await load_sections(STAFF_REGISTER_ID), session
+        )
+        if fixed:
+            validation_error("Cannot apply this change. " + fixed)
         message = await contact_uniqueness.taken_by_change_request(change_request, session)
         if message:
             validation_error("Cannot apply this change. " + message)

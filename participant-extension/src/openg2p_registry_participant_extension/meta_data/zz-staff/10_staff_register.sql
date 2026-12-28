@@ -433,6 +433,14 @@ $staff${
        "widget-label": "Work email (the sign-in)",
        "widget-required": true,
        "widget-data-path": "9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10.email",
+       "oan-fixed-after-registration": true,
+       "widget-data-options": {
+        "action": "disable",
+        "condition": {
+         "field": "9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10.functional_record_id",
+         "operator": "notEmpty"
+        }
+       },
        "widget-data-validation": {
         "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
         "patternMessage": "Enter a valid email address."

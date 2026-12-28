@@ -42,7 +42,8 @@ corrected.
 A later change of role is carried to the account: the roles of the old role
 are taken away and those of the new one given (follow_roles). So is a change
 of name: the account's first and last name are set again (follow_names). The
-person gets both at their next sign-in. A change of email is not carried. A person
+person gets both at their next sign-in. The email is fixed once a person
+is registered (fixed_fields.py), so it is never carried. A person
 moving to another bank gets a new staff record, so the partner_id never
 changes on an account.
 
