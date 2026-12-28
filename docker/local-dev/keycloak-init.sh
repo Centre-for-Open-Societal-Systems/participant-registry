@@ -250,7 +250,7 @@ ensure_dev_user() {
     "Developer"
 
   for role in "${REGISTRY_STAFF_CLIENT_ROLES[@]}"; do
-    assign_client_role "${KEYCLOAK_DEV_USER}" "participant-registry-staff-portal" "${role}"
+    assign_client_role "${KEYCLOAK_DEV_USER}" "participant-reg-staff-portal" "${role}"
   done
 
   assign_client_role "${KEYCLOAK_DEV_USER}" "awe-admin-portal" "AWE_ADMIN"
@@ -272,7 +272,7 @@ ensure_staff_admin_user() {
     "Admin"
 
   for role in "${REGISTRY_STAFF_CLIENT_ROLES[@]}"; do
-    assign_client_role "${KEYCLOAK_STAFF_ADMIN_USER}" "participant-registry-staff-portal" "${role}"
+    assign_client_role "${KEYCLOAK_STAFF_ADMIN_USER}" "participant-reg-staff-portal" "${role}"
   done
 
   assign_client_role "${KEYCLOAK_STAFF_ADMIN_USER}" "awe-admin-portal" "AWE_ADMIN"
@@ -291,7 +291,7 @@ ensure_awe_approver_users() {
 
   for username in alex.carter nina.patel; do
     for role in "${AWE_APPROVER_ROLES[@]}"; do
-      assign_client_role "${username}" "participant-registry-staff-portal" "${role}"
+      assign_client_role "${username}" "participant-reg-staff-portal" "${role}"
     done
   done
 }
@@ -304,13 +304,13 @@ ensure_awe_approver_users() {
 KEYCLOAK_DA_DEMO_PASSWORD="${KEYCLOAK_DA_DEMO_PASSWORD:-pass}"
 ensure_da_demo_users() {
   ensure_user "da.officer" "${KEYCLOAK_DA_DEMO_PASSWORD}" "da.officer@localhost" "Intake" "Officer"
-  assign_client_role "da.officer" "participant-registry-staff-portal" "Intake Officer"
-  assign_client_role "da.officer" "participant-registry-staff-portal" "Data Editor"
+  assign_client_role "da.officer" "participant-reg-staff-portal" "Intake Officer"
+  assign_client_role "da.officer" "participant-reg-staff-portal" "Data Editor"
   ensure_user "da.validator" "${KEYCLOAK_DA_DEMO_PASSWORD}" "da.validator@localhost" "Woreda" "Validator"
-  assign_client_role "da.validator" "participant-registry-staff-portal" "Intake Validator"
-  assign_client_role "da.validator" "participant-registry-staff-portal" "Data Validator"
+  assign_client_role "da.validator" "participant-reg-staff-portal" "Intake Validator"
+  assign_client_role "da.validator" "participant-reg-staff-portal" "Data Validator"
   ensure_user "da.approver" "${KEYCLOAK_DA_DEMO_PASSWORD}" "da.approver@localhost" "Operations" "Approver"
-  assign_client_role "da.approver" "participant-registry-staff-portal" "Operations Administrator"
+  assign_client_role "da.approver" "participant-reg-staff-portal" "Operations Administrator"
 }
 
 ensure_awe_clients() {
@@ -366,7 +366,7 @@ ensure_client "iam-staff-portal" \
   -s 'webOrigins=["+"]' \
   -s "attributes=${IAM_CLIENT_ATTRIBUTES}"
 
-ensure_client "participant-registry-staff-portal" \
+ensure_client "participant-reg-staff-portal" \
   -s enabled=true \
   -s publicClient=true \
   -s standardFlowEnabled=true \
@@ -390,7 +390,7 @@ ensure_awe_clients
 ensure_da_demo_users
 
 for role in "${REGISTRY_STAFF_CLIENT_ROLES[@]}"; do
-  ensure_client_role "participant-registry-staff-portal" "${role}"
+  ensure_client_role "participant-reg-staff-portal" "${role}"
 done
 
 # DA Services (Frappe) calls the registry's staff API server to server with this
@@ -411,9 +411,9 @@ ensure_client "da-services-backend" \
   -s serviceAccountsEnabled=true \
   -s standardFlowEnabled=false \
   -s directAccessGrantsEnabled=false
-assign_client_role "service-account-da-services-backend" "participant-registry-staff-portal" "Intake Officer"
-assign_client_role "service-account-da-services-backend" "participant-registry-staff-portal" "Data Editor"
-assign_client_role "service-account-da-services-backend" "participant-registry-staff-portal" "Integration Manager"
+assign_client_role "service-account-da-services-backend" "participant-reg-staff-portal" "Intake Officer"
+assign_client_role "service-account-da-services-backend" "participant-reg-staff-portal" "Data Editor"
+assign_client_role "service-account-da-services-backend" "participant-reg-staff-portal" "Integration Manager"
 # A2C calls the staff API server to server with this client's service account when
 # a Bank Admin adds or changes a person of their bank (docs/a2c-staff-api.md). It is
 # an admin app (STAFF_ADMIN_APP_CLIENT_IDS of the staff API): it adds people on the
@@ -429,27 +429,27 @@ ensure_client "a2c-service" \
   -s serviceAccountsEnabled=true \
   -s standardFlowEnabled=false \
   -s directAccessGrantsEnabled=false
-assign_client_role "service-account-a2c-service" "participant-registry-staff-portal" "Intake Officer"
-assign_client_role "service-account-a2c-service" "participant-registry-staff-portal" "Data Editor"
+assign_client_role "service-account-a2c-service" "participant-reg-staff-portal" "Intake Officer"
+assign_client_role "service-account-a2c-service" "participant-reg-staff-portal" "Data Editor"
 # The db-seed sample loader submits the pack's sample DAs through the intake
 # API with the backend client's service account (docker/db-seed/load_sample_data.py).
-assign_client_role "service-account-participant-registry-backend" "participant-registry-staff-portal" "Intake Officer"
+assign_client_role "service-account-participant-registry-backend" "participant-reg-staff-portal" "Intake Officer"
 
 # DA Services roles -> DA registry roles (docs/rbac-registry-roles.md).
 # A DA Services user is put in the group of their role; the group carries the
 # registry roles. Where a user may act (their Woreda / Zone / Region) is a
 # separate DP_ data-policy role (scripts/da-scope-local.sh).
 echo "[keycloak-init] Ensuring DA Services role groups ..."
-ensure_group_with_client_roles "DA Services - Development Agent" "participant-registry-staff-portal" \
+ensure_group_with_client_roles "DA Services - Development Agent" "participant-reg-staff-portal" \
   "Data Editor"
-ensure_group_with_client_roles "DA Services - Supervisor" "participant-registry-staff-portal" \
+ensure_group_with_client_roles "DA Services - Supervisor" "participant-reg-staff-portal" \
   "Intake Officer" "Intake Validator" "Data Editor" "Data Validator" "Data Supervisor"
-ensure_group_with_client_roles "DA Services - Executive" "participant-registry-staff-portal" \
+ensure_group_with_client_roles "DA Services - Executive" "participant-reg-staff-portal" \
   "Data Supervisor"
-ensure_group_with_client_roles "DA Services - OAN Administrator" "participant-registry-staff-portal" \
+ensure_group_with_client_roles "DA Services - OAN Administrator" "participant-reg-staff-portal" \
   "Operations Administrator" "Intake Officer" "Intake Validator" "Data Editor" "Data Validator" "Data Supervisor"
 # No registry roles: Communications Officers do not see DA records.
-ensure_group_with_client_roles "DA Services - Communications Officer" "participant-registry-staff-portal"
+ensure_group_with_client_roles "DA Services - Communications Officer" "participant-reg-staff-portal"
 
 ensure_dev_user
 ensure_staff_admin_user
