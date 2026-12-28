@@ -33,6 +33,11 @@ Notable changes to the Participant Registry, newest first, in the format of
 
 ### Fixed
 
+- A changed work email reaches the person's Keycloak account, so they sign in with the new one (A2C-655). Before, the
+  account kept the email it was made with. Accounts that still have an old email are corrected at the first run, and
+  someone who has not set a password yet is invited again at the new address.
+- An inactive person's email is refused for anyone else, with their ID in the reason. The register treated it as free,
+  but their disabled Keycloak account still held it, so the new person got no account. Their phone number stays free.
 - A bank's first Bank Admin could be left with the bank's temporary ID (`TEMP-…`) and so get no account in Keycloak,
   when the worker gave the admin their ID before the bank. Only an `ORG-` ID is copied now, and a temporary one copied
   before is replaced (`organisation_link.py`).
