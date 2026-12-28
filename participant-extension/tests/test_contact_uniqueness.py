@@ -238,7 +238,8 @@ class Conn:
         for register in cu.REGISTERS:
             if f'"{register.register_table}"' in sql:
                 found = self.registered.get(register.register_table)
-                result.first.return_value = None if found is None else (found,)
+                # "PS-1", or ("PS-1", "INACTIVE") for a record that is not active
+                result.first.return_value = (found, "ACTIVE") if isinstance(found, str) else found
                 return result
             if f'"{register.intake_table}"' in sql:
                 result.scalar_one_or_none.return_value = self.submissions.get(register.intake_table)
@@ -280,6 +281,24 @@ class TestWhoHoldsAValue(unittest.TestCase):
             with self.subTest(case):
                 conn = Conn(ALL_TABLES, registered={STAFF.register_table: "PS-1"})
                 self.assertEqual(find(conn, rule, value), ("PS-1", None))
+
+    def test_an_inactive_person_keeps_their_email_and_the_reason_says_so(self):
+        conn = Conn(ALL_TABLES, registered={STAFF.register_table: ("PS-1", "INACTIVE")})
+        owner = find(conn, EMAIL, "a@example.org")
+        self.assertEqual(owner, ("PS-1 (inactive)", None))
+        self.assertEqual(
+            EMAIL.duplicate_message("a@example.org", *owner),
+            "This email is already registered as PS-1 (inactive). If this is the same person, "
+            "make that record Active again; if not, enter another email.",
+        )
+
+    def test_an_active_holder_is_named_before_an_inactive_one(self):
+        conn = Conn(ALL_TABLES, registered={OTHER.register_table: ("OTHER-1", "INACTIVE"), STAFF.register_table: "PS-1"})
+        self.assertEqual(find(conn, EMAIL, "a@example.org"), ("PS-1", None))
+
+    def test_an_inactive_person_keeps_no_phone_number(self):
+        self.assertIn("IN ('ACTIVE', 'INACTIVE')", EMAIL.registered_sql(STAFF))
+        self.assertIn("IN ('ACTIVE') ", PHONE.registered_sql(STAFF))
 
     def test_a_submission_of_either_register_holds_it(self):
         for case, rule, value in each():
@@ -504,13 +523,13 @@ class TestHowAValueIsCompared(unittest.TestCase):
 
 
 class TestTheQueries(unittest.TestCase):
-    def test_only_an_active_record_other_than_this_one_holds_a_value(self):
+    def test_only_a_record_other_than_this_one_holds_a_value(self):
         for rule in cu.RULES:
             for register in cu.REGISTERS:
                 with self.subTest(rule.column, table=register.register_table):
                     sql = rule.registered_sql(register)
                     self.assertIn(f'"{register.register_table}"', sql)
-                    self.assertIn("\"record_status\" = 'ACTIVE'", sql)
+                    self.assertIn("\"record_status\" IN ('ACTIVE'", sql)
                     self.assertIn('"internal_record_id"::text <> :own', sql)
                     column = f'"{rule.column}"'
                     self.assertIn(f"WHERE {rule.key_of(column)} = :value", sql)

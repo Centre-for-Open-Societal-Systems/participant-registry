@@ -42,9 +42,10 @@ corrected.
 A later change of role is carried to the account: the roles of the old role
 are taken away and those of the new one given (follow_roles). So is a change
 of name: the account's first and last name are set again (follow_names). The
-person gets both at their next sign-in. A change of email is not carried. A person
-moving to another bank gets a new staff record, so the partner_id never
-changes on an account.
+person gets both at their next sign-in. A change of email, the sign-in, is
+carried too (follow_emails); someone who has not set a password yet is invited
+again at the new address. A person moving to another bank gets a new staff
+record, so the partner_id never changes on an account.
 
 It is off unless STAFF_KEYCLOAK_USERS_ENABLED is "true", so a deployment does
 nothing until the service account has the rights and the settings are in.
@@ -149,7 +150,8 @@ CREATE_TABLE = f"""
         account_error TEXT,
         account_at TIMESTAMP,
         role_given VARCHAR,
-        name_given VARCHAR
+        name_given VARCHAR,
+        email_given VARCHAR
     )
 """
 
@@ -172,6 +174,8 @@ ACCOUNT_COLUMNS = {
     # The record's name as the account holds it (follow_names): first name, a
     # line break, last name (NAME_GIVEN).
     "name_given": "VARCHAR",
+    # The record's email as the account holds it (follow_emails).
+    "email_given": "VARCHAR",
 }
 # A closing or opening that failed is tried again after this many seconds.
 ACCOUNT_WAIT = 900
@@ -201,8 +205,8 @@ PENDING = f"""
 RECORD_OUTCOME = f"""
     INSERT INTO "public"."{TABLE}"
         (internal_record_id, functional_record_id, keycloak_user_id, status, attempts, last_error, updated_at,
-         invite_status, role_given, name_given)
-    VALUES (:id, :staff_id, :user_id, :status, 1, :error, now(), :invite, :role, :name)
+         invite_status, role_given, name_given, email_given)
+    VALUES (:id, :staff_id, :user_id, :status, 1, :error, now(), :invite, :role, :name, :email)
     ON CONFLICT (internal_record_id) DO UPDATE SET
         functional_record_id = EXCLUDED.functional_record_id,
         keycloak_user_id = COALESCE(EXCLUDED.keycloak_user_id, "{TABLE}".keycloak_user_id),
@@ -212,16 +216,21 @@ RECORD_OUTCOME = f"""
         updated_at = now(),
         invite_status = COALESCE("{TABLE}".invite_status, EXCLUDED.invite_status),
         role_given = COALESCE(EXCLUDED.role_given, "{TABLE}".role_given),
-        name_given = COALESCE(EXCLUDED.name_given, "{TABLE}".name_given)
+        name_given = COALESCE(EXCLUDED.name_given, "{TABLE}".name_given),
+        email_given = COALESCE(EXCLUDED.email_given, "{TABLE}".email_given)
 """
 
 # Accounts this code created that still wait for their invite mail: never sent,
 # or failed and due again. An account made before the mail was switched on has
 # no invite_status and is never mailed.
+# Someone inactive waits for theirs, until the account is enabled again:
+# Keycloak mails no disabled account.
 INVITES_PENDING = f"""
     SELECT internal_record_id, functional_record_id, keycloak_user_id
     FROM "public"."{TABLE}"
-    WHERE keycloak_user_id IS NOT NULL
+    WHERE keycloak_user_id IS NOT NULL AND NOT account_closed
+      AND EXISTS (SELECT 1 FROM "public"."g2p_register_staffs" d
+                  WHERE d.internal_record_id = "{TABLE}".internal_record_id AND d.record_status = 'ACTIVE')
       AND (invite_status = 'PENDING'
            OR (invite_status = 'FAILED' AND invite_attempts < :max_attempts
                AND invite_at < now() - make_interval(secs => (CAST(:delays AS integer[]))[LEAST(invite_attempts, :steps)])))
@@ -300,6 +309,30 @@ NAMES_CHANGED = f"""
 NAMES_OUTCOME = f"""
     UPDATE "public"."{TABLE}"
     SET name_given = COALESCE(:name, name_given), account_error = :error, account_at = now()
+    WHERE internal_record_id = :id
+"""
+# Accounts whose email changed since the account got it, inactive people's too:
+# their account keeps its email while it is disabled (contact_uniqueness). An
+# account made before email_given existed is looked at once: Keycloak may still
+# hold an older address, so the record's is not taken as the one it has.
+EMAILS_CHANGED = f"""
+    SELECT k.internal_record_id, k.functional_record_id, k.keycloak_user_id, k.status,
+           lower(btrim(d.email)) AS email
+    FROM "public"."{TABLE}" k
+    JOIN "public"."g2p_register_staffs" d ON d.internal_record_id = k.internal_record_id
+    WHERE k.keycloak_user_id IS NOT NULL AND k.status IN ('CREATED', 'LINKED')
+      AND btrim(coalesce(d.email, '')) <> ''
+      AND lower(btrim(d.email)) IS DISTINCT FROM k.email_given
+      AND (k.account_error IS NULL OR k.account_at IS NULL OR k.account_at < now() - make_interval(secs => :wait))
+    ORDER BY k.account_at NULLS FIRST, k.updated_at
+    LIMIT :batch
+"""
+# :invite is PENDING when the person has not set a password yet: the invite went to the old address.
+EMAILS_OUTCOME = f"""
+    UPDATE "public"."{TABLE}"
+    SET email_given = COALESCE(:email, email_given), account_error = :error, account_at = now(),
+        invite_status = COALESCE(:invite, invite_status),
+        invite_attempts = CASE WHEN CAST(:invite AS TEXT) IS NULL THEN invite_attempts ELSE 0 END
     WHERE internal_record_id = :id
 """
 CREATE_RUNS_TABLE = f"""
@@ -574,6 +607,21 @@ class KeycloakAdmin:
         response = self._call("PUT", f"/users/{user_id}", json={**user, "firstName": first, "lastName": last})
         if response.status_code >= 400:
             raise ValueError(f"Keycloak refused the name ({response.status_code}): {_reason(response)}")
+
+    def set_email(self, user_id: str, email: str, staff_id: str) -> str:
+        """Set the account's email, the rest as Keycloak has it. "DONE", "SAME"
+        (already so) or "FOREIGN" (not the record's own account: set_enabled)."""
+        user = self.get(user_id)
+        if str(user.get("email") or "").lower() == email:
+            return "SAME"
+        if str(user.get("username") or "").lower() != str(staff_id or "").lower():
+            return "FOREIGN"
+        response = self._call("PUT", f"/users/{user_id}", json={**user, "email": email, "emailVerified": False})
+        if response.status_code == 409:
+            raise ValueError("another Keycloak account already has this email: change it there, or use another email")
+        if response.status_code >= 400:
+            raise ValueError(f"Keycloak refused the email ({response.status_code}): {_reason(response)}")
+        return "DONE"
 
     def has_credentials(self, user_id: str) -> bool:
         """Whether the account has anything to sign in with (a password, a
@@ -868,6 +916,39 @@ def follow_names(conn, admin: KeycloakAdmin, cfg: dict) -> tuple[int, str | None
     return changed, None
 
 
+def follow_emails(conn, admin: KeycloakAdmin, cfg: dict) -> tuple[int, str | None]:
+    """Carry a changed email, the sign-in, to the account (changed, why the
+    step stopped or None). Someone who has not set a password yet is invited
+    again at the new address. A failure is recorded and tried again after
+    ACCOUNT_WAIT; Keycloak out of reach stops the step and marks nothing."""
+    changed, refused = 0, 0
+    for row in conn.execute(text(EMAILS_CHANGED), {"batch": cfg["batch"], "wait": ACCOUNT_WAIT}).mappings().all():
+        outcome = {"id": row["internal_record_id"], "email": row["email"], "error": None, "invite": None}
+        try:
+            # Asked before the email is set: were it to fail after, the next try would find the email right
+            # and send no invite.
+            invite = bool(cfg.get("invite_email")) and row["status"] == "CREATED" \
+                and not admin.has_credentials(row["keycloak_user_id"])
+            answer = admin.set_email(row["keycloak_user_id"], row["email"], row["functional_record_id"])
+            if answer == "FOREIGN":
+                outcome["error"] = "the account is under another username, not the staff ID: its email is left as it is"
+            elif answer == "DONE":
+                changed += 1
+                outcome["invite"] = "PENDING" if invite else None
+            refused = 0
+        except KeycloakUnavailable as error:
+            return changed, str(error)[:500]
+        except Exception as error:  # noqa: BLE001 - one account's failure must not stop the others
+            outcome["email"], outcome["error"] = None, str(error)[:500]
+            refused = refused + 1 if isinstance(error, KeycloakRefused) else 0
+            _logger.error("Keycloak email of %s was not changed: %s", row["functional_record_id"], outcome["error"])
+        conn.execute(text(EMAILS_OUTCOME), outcome)
+        conn.commit()
+        if refused >= STOP_AFTER:
+            return changed, f"Keycloak refused {STOP_AFTER} accounts in a row, the last: {outcome['error']}"[:500]
+    return changed, None
+
+
 def send_invites(conn, admin: KeycloakAdmin, cfg: dict) -> int:
     """send_waiting_invites, for a caller that wants only how many were sent."""
     return send_waiting_invites(conn, admin, cfg)[0]
@@ -878,7 +959,7 @@ def sync_pending(engine, cfg: dict | None = None, admin: KeycloakAdmin | None = 
     up to a batch. Returns counts by outcome."""
     cfg = cfg or settings()
     counts = {"CREATED": 0, "LINKED": 0, "FAILED": 0, "INVITED": 0, "CLOSED": 0, "REOPENED": 0, "ROLES": 0,
-              "NAMES": 0}
+              "NAMES": 0, "EMAILS": 0}
     with engine.connect() as conn:
         if not conn.execute(text("SELECT pg_try_advisory_lock(:key)"), {"key": _ADVISORY_LOCK}).scalar():
             return counts  # another worker is at it
@@ -895,12 +976,15 @@ def sync_pending(engine, cfg: dict | None = None, admin: KeycloakAdmin | None = 
                 record = dict(row)
                 outcome = {"id": record["internal_record_id"], "staff_id": record["functional_record_id"],
                            "user_id": None, "status": "FAILED", "error": None, "invite": None, "role": None,
-                           "name": None}
+                           "name": None, "email": None}
                 try:
                     outcome["user_id"], outcome["status"] = ensure_user(admin, record, cfg)
                     outcome["invite"] = invite_status_for(record, outcome["status"], cfg)
                     outcome["role"] = record.get("role")
                     outcome["name"] = name_given(record)
+                    # A linked account may hold another address: follow_emails looks at it.
+                    if outcome["status"] == "CREATED":
+                        outcome["email"] = str(record.get("email") or "").strip().lower() or None
                     refused = 0
                 except KeycloakUnavailable as error:
                     # Out of reach: no record is at fault, none is touched, no attempt is counted.
@@ -918,6 +1002,9 @@ def sync_pending(engine, cfg: dict | None = None, admin: KeycloakAdmin | None = 
                 if refused >= STOP_AFTER:
                     stopped = f"Keycloak refused {STOP_AFTER} records in a row, the last: {outcome['error']}"[:500]
                     break
+            # An email that changed, the sign-in: before the invite mails, so none goes to the old address.
+            if stopped is None:
+                counts["EMAILS"], stopped = follow_emails(conn, admin, cfg)
             # After the accounts: the invite mails, of this run and of earlier ones that failed.
             if stopped is None and cfg.get("invite_email"):
                 counts["INVITED"], stopped = send_waiting_invites(conn, admin, cfg)
@@ -939,9 +1026,9 @@ def sync_pending(engine, cfg: dict | None = None, admin: KeycloakAdmin | None = 
             conn.commit()
     if any(counts.values()):
         _logger.info("Keycloak users: %s created, %s linked, %s failed, %s invite mails sent, %s disabled, "
-                     "%s enabled again, %s role changes, %s name changes", counts["CREATED"], counts["LINKED"],
+                     "%s enabled again, %s role changes, %s name changes, %s email changes", counts["CREATED"], counts["LINKED"],
                      counts["FAILED"], counts["INVITED"], counts["CLOSED"], counts["REOPENED"], counts["ROLES"],
-                     counts["NAMES"])
+                     counts["NAMES"], counts["EMAILS"])
     return counts
 
 

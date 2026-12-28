@@ -62,14 +62,14 @@ alone. One case is still invited: an account under the record's staff ID that ha
 nothing to sign in with (Users > Credentials is empty). An earlier run made
 it and failed before its mail, for example on a role Keycloak did not have,
 so once the record succeeds its row says `CREATED` and the mail is sent. An
-account found by its email under another username is never mailed. An account that already carries another record's id is not touched:
+account found by its email under another username is never mailed.
+
+An account that already carries another record's id is not touched:
 the record fails with the reason, because two people in the register share an
 email. The registry refuses a shared email when a record is saved (README,
-"One email and one phone number per person"), but it compares only active
-records and waiting submissions and change requests. Records that shared an
-email before that rule are found here, and so is a new record that has the
-email of a record that is no longer active: that record keeps its Keycloak
-account, which is not disabled (see below).
+"One email and one phone number per person"), and it
+compares active and inactive records, waiting submissions and change requests.
+Records that shared an email before that rule are found here.
 
 ## When it runs
 
@@ -144,7 +144,42 @@ first name and last name again (the first name, and the father's and
 grandfather's names). A2C reads the name from the token, so the person sees it
 at their next sign-in. The name the account holds is kept in `name_given`; an
 account made before that column existed takes its record's name at the first
-run, and only a later change is carried. A change of email is not carried.
+run, and only a later change is carried.
+
+## A changed email
+
+The work email is the sign-in. An operator changes it in the registry; once the
+change is approved, the next run sets it on the account, and the person signs in
+with the new one. Their password, roles and links stay the same, and no mail is
+sent, so tell the person. Someone who has not set a password yet gets the invite
+mail again, at the new address. A2C cannot change an email
+(`docs/a2c-staff-api.md`).
+
+The email the account holds is kept in `email_given`. An account made before
+that column existed is compared with Keycloak once, so one that still has an old
+email is corrected at the first run. An account found by its email under another
+username may be the person's own login for other work: its email is left as it
+is, and `account_error` says so.
+
+When another account has the new email, Keycloak refuses it: the register shows
+the new email, the person still signs in with the old one, and `account_error`
+says why. The registry refuses an email another person in it has, inactive
+people included, so the holder is an account the registry did not make, or a
+record that shared an email before that rule. Change the email on that account;
+the change is tried again after 15 minutes.
+
+An inactive person keeps their email: their account is disabled, not removed.
+To give the email to someone else, an operator first changes it on the inactive
+record, and the next run sets it on the disabled account. If that person has no
+password yet, their invite waits until they are active again.
+
+```sql
+-- Staff whose account does not have their email yet, and why:
+SELECT d.functional_record_id, k.email_given, d.email, k.account_error, k.account_at
+FROM g2p_register_staffs d JOIN staff_keycloak_users k ON k.internal_record_id = d.internal_record_id
+WHERE k.keycloak_user_id IS NOT NULL
+  AND lower(btrim(d.email)) IS DISTINCT FROM k.email_given;
+```
 
 ## What an administrator sets up once
 
@@ -262,11 +297,6 @@ WHERE d.record_status = 'ACTIVE' AND d.functional_record_id NOT LIKE 'TEMP-%' AN
 
 ## Not covered
 
-- A later change of email in the register is not carried to the account (a
-  change of role or name is: "A changed role", "A changed name").
-- The email of a person who is inactive is free for a new person in the register, but their disabled
-  account still holds it in Keycloak: the new person's account then fails with `already belongs to another
-  record`. Change the email on the old account in Keycloak, or use another email.
 - Accounts are not removed.
 
 ## Local stack
