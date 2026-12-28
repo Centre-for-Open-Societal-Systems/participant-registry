@@ -464,8 +464,10 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
         asked again when the change is applied: the value was free when the
         change request was made, and someone may have taken it while the
         request waited for its approvers. A renamed Master Data code (GENDER
-        MALE -> Male) is applied as the list has it (choice_check.py)."""
+        MALE -> Male) is applied as the list has it (choice_check.py). The
+        names and codes are applied with the woreda they follow."""
         await super().pre_approve(change_request, session)
+        await location_depth.flatten_when_applied(change_request, session, self._flatten_location)
         await move_renamed_codes_when_applied(change_request, session, lambda: load_sections(STAFF_REGISTER_ID))
         message = await contact_uniqueness.taken_by_change_request(change_request, session)
         if message:
