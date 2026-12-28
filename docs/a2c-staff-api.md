@@ -29,7 +29,7 @@ runs and trimmed.
 A2C calls the registry server to server with its own **service account**: a
 confidential client of the `staff` realm, with service accounts on, holding the
 client roles `Intake Officer` and `Data Editor` on
-`participant-registry-staff-portal` (it cannot approve). The registry treats the
+`participant-reg-staff-portal` (it cannot approve). The registry treats the
 calls of this client as an *admin app's* when its client id is in the staff
 API's setting `STAFF_ADMIN_APP_CLIENT_IDS`. The client is `a2c-service`
 everywhere. New Dev has it already, with its own secret, and commons-services gives
