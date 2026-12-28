@@ -64,11 +64,13 @@ again, every section, when it is sent for approval.
 
 One email and one phone number per person, across every register of people (`contact_uniqueness.py`): an email
 is a person's sign-in, and Keycloak keeps one account per email; a phone number is how a person is reached. A save (web
-form, file import, change request) is refused when the email or the phone number already belongs to an active record,
+form, file import, change request) is refused when the email or the phone number already belongs to an active record
+(an email also to an inactive one, whose Keycloak account still holds it),
 to a submission that is waiting for approval, or to a change request of another record that is waiting for approval,
 with the reason ("This phone number is already registered as PS-…"; the value itself is left out, because the
-platform logs the reason). A change request is asked again when it is applied. A draft, a rejected submission and a
-record that is no longer active do not hold a value. Emails are compared without regard to capitals and spaces; phone
+platform logs the reason). A change request is asked again when it is applied. A draft and a rejected submission do not
+hold a value, and a record that is no longer active holds its email but not its phone number: someone who comes back
+is made Active again, or an operator changes the email of the inactive record to free it. Emails are compared without regard to capitals and spaces; phone
 numbers by their nine national digits, so `0911234567`, `+251911234567` and `911234567` are one number. Only the phone
 number itself is one person's: the Telegram and the alternate number may be shared. The form is asked again when it is
 sent for approval, and two submits of one value take turns, so of two drafts or two rows of one file with the same
@@ -80,9 +82,12 @@ is checked, so a record keeps the value it already has.
 ## The Organisation register
 
 The organisations that work with OAN, starting with banks. Operators register
-one after its on-ground check and its MOU with ATI; two registry approvers then
-approve it (`registry.intake_form.org`), and a change to it
-(`registry.change_request.org`), in AWE.
+one after its on-ground check and its MOU with ATI. It is then approved in AWE
+in two stages: Intake Validator, then Data Supervisor
+(`registry.intake_form.org.validator-supervisor`). A change to it is approved by
+Data Validator, then Data Supervisor
+(`registry.change_request.org.validator-supervisor`). An Operations Administrator
+can approve either stage, and one person may approve both.
 
 | What | Where |
 |---|---|
@@ -126,7 +131,7 @@ own.
 | What | Where |
 |---|---|
 | Register, form, record page, labels | `meta_data/zz-staff/10_staff_register.sql` |
-| Approval policies | `awe_meta_data/70_staff_approval.sql` (`registry.intake_form.pstaff`, `registry.change_request.pstaff`) |
+| Approval policies | `awe_meta_data/70_staff_approval.sql` (`registry.intake_form.pstaff.validator-supervisor`, `registry.change_request.pstaff.validator-supervisor`, `registry.intake_form.pstaff_admin`) |
 | Tables and fields | `register_domain/models/staff.py`, `register_domain/schemas/staff.py` (`g2p_register_staffs`, `g2p_register_history_staffs`, `g2p_intake_form_staffs`) |
 | Rules of the form | `register_domain/services/g2p_register_domain_service_staff.py` |
 

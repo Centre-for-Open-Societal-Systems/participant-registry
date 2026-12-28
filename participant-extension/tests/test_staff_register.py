@@ -150,9 +150,9 @@ class FormAndRulesTests(unittest.TestCase):
 
 class ApprovalTests(unittest.TestCase):
     def test_adding_and_changing_have_their_own_policies(self):
-        self.assertIn(f"'REGISTER','{STAFF}','','','registry.change_request','registry.change_request.pstaff',NULL", SQL)
-        self.assertIn(f"'INTAKE_FORM','{STAFF}','{FORM}','','registry.intake_form','registry.intake_form.pstaff'", SQL)
-        for key in ("registry.intake_form.pstaff", "registry.change_request.pstaff"):
+        self.assertIn(f"'REGISTER','{STAFF}','','','registry.change_request','registry.change_request.pstaff.validator-supervisor',NULL", SQL)
+        self.assertIn(f"'INTAKE_FORM','{STAFF}','{FORM}','','registry.intake_form','registry.intake_form.pstaff.validator-supervisor'", SQL)
+        for key in ("registry.intake_form.pstaff.validator-supervisor", "registry.change_request.pstaff.validator-supervisor"):
             self.assertIn(f"'{key}', 1, ", AWE)
 
     def test_the_awe_ids_are_the_registrys_own(self):

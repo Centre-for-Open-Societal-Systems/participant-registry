@@ -6,6 +6,34 @@ Notable changes to the Participant Registry, newest first, in the format of
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-28
+
+### Changed
+
+- Approvals of organisations and staff are given by role, no longer by named example users. A registration is approved
+  by an Intake Validator, then a Data Supervisor; a change by a Data Validator, then a Data Supervisor. An Operations
+  Administrator can decide either stage, and one person may approve both. The policies are
+  `registry.intake_form.<org|pstaff>.validator-supervisor` and `registry.change_request.<org|pstaff>.validator-supervisor`;
+  the roles are on the client `participant-reg-staff-portal`. An environment moves to them on its next deployment, so its
+  approvers need these roles first. Requests already open stay on the old policies. Staff changes sent by an admin app
+  (A2C) still skip approval.
+- Local stack: the Keycloak client `participant-registry-staff-portal` is now `participant-reg-staff-portal`, as in the
+  Helm release. An existing local stack needs its Keycloak setup and IAM registration run again.
+
+### Fixed
+
+- An approved change of location updates the place names and codes stored with it (A2C-639). Before, they kept the old
+  place. A record approved before this fix is corrected by a new change to its location, once approved.
+- Phone clean-up, the cut of a staff location to its woreda, and the place names from Master Data are applied the same
+  way when a change is checked and when it is approved.
+- A changed work email reaches the person's Keycloak account, so they sign in with the new one (A2C-655). Before, the
+  account kept the email it was made with. Accounts that still have an old email are corrected at the first run, and
+  someone who has not set a password yet is invited again at the new address.
+- An inactive person's email is refused for anyone else, with their ID in the reason. The register treated it as free,
+  but their disabled Keycloak account still held it, so the new person got no account. Their phone number stays free.
+
+## [0.1.0] - 2026-12-24
+
 ### Added
 
 - A2C writes bank staff to the registry through the staff API with its own service account, as an *admin app*

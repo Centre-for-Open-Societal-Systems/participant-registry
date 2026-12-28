@@ -21,10 +21,10 @@ from openg2p_registry_participant_extension.register_domain import temporary_pla
 def test_permissions_for_application_keeps_only_this_client():
     payload = [
         {"application_mnemonic": "farmer-registry-staff-portal", "permissions": ["register:view", "register:export"]},
-        {"application_mnemonic": "participant-registry-staff-portal", "permissions": ["register:view", "changeRequest:create"]},
+        {"application_mnemonic": "participant-reg-staff-portal", "permissions": ["register:view", "changeRequest:create"]},
         None,
     ]
-    assert po.permissions_for_application(payload, "participant-registry-staff-portal") == {"register:view", "changeRequest:create"}
+    assert po.permissions_for_application(payload, "participant-reg-staff-portal") == {"register:view", "changeRequest:create"}
     assert po.permissions_for_application(payload, "unknown") == set()
     assert po.permissions_for_application(None, "x") == set()
 
@@ -42,7 +42,7 @@ def test_permission_lookup_is_scoped_to_this_application(monkeypatch):
         def raise_for_status(self): pass
         def json(self):
             return [{"application_mnemonic": "other-portal", "permissions": ["a:b"]},
-                    {"application_mnemonic": "participant-registry-staff-portal", "permissions": ["register:view"]}]
+                    {"application_mnemonic": "participant-reg-staff-portal", "permissions": ["register:view"]}]
 
     class FakeClient:
         def __init__(self, *a, **k): pass
@@ -52,7 +52,7 @@ def test_permission_lookup_is_scoped_to_this_application(monkeypatch):
             calls.update(url=url, params=params, headers=headers); return FakeResponse()
 
     monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
-    middleware = ResolvePermissionMiddleware(app=None, client_id="participant-registry-staff-portal")
+    middleware = ResolvePermissionMiddleware(app=None, client_id="participant-reg-staff-portal")
     middleware._config = SimpleNamespace(auth_provider_api_url="http://iam:8000")
     request = SimpleNamespace(state=SimpleNamespace(auth=SimpleNamespace(credentials="tok-123")))
     token = po._current_request.set(request)
@@ -62,7 +62,7 @@ def test_permission_lookup_is_scoped_to_this_application(monkeypatch):
         po._current_request.reset(token)
     assert permissions == {"register:view"}
     assert calls["url"].endswith("/user-access/get_application_permissions_for_user")
-    assert calls["params"] == {"application_mnemonic": "participant-registry-staff-portal"}
+    assert calls["params"] == {"application_mnemonic": "participant-reg-staff-portal"}
     assert calls["headers"] == {"Authorization": "Bearer tok-123"}
 
 

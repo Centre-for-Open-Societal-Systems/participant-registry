@@ -309,7 +309,7 @@ services:
       - "${AWE_UI_PORT:-8131}:8080"
     restart: unless-stopped
 
-  # Registers the participant-registry-staff-portal application's roles/permission
+  # Registers the participant-reg-staff-portal application's roles/permission
   # catalog with IAM (idempotent upsert). Without this, every logged-in user
   # gets an empty permission set and hits 403 "Access Denied" on every page,
   # regardless of their Keycloak client roles — IAM's own RBAC tables
@@ -323,7 +323,7 @@ services:
         condition: service_healthy
     environment:
       REGISTRY_IAM_PAYLOAD: /opt/participant-registry-iam-catalog.json
-      REGISTRY_IAM_VARIANTS: '[{"mnemonic":"participant-registry-staff-portal","url":"http://localhost:${DA_REGISTRY_UI_PORT:-3101}"}]'
+      REGISTRY_IAM_VARIANTS: '[{"mnemonic":"participant-reg-staff-portal","url":"http://localhost:${DA_REGISTRY_UI_PORT:-3101}"}]'
       IAM_STAFF_DB_DRIVER: postgresql+asyncpg
       IAM_STAFF_DB_HOSTNAME: postgres
       IAM_STAFF_DB_USERNAME: ${POSTGRES_SUPERUSER:-postgres}
@@ -363,7 +363,7 @@ services:
       # in the livestock registry on platform 1.2.
       MASTER_DATA_API_CSRF_ENABLED: "false"
       MASTER_DATA_API_AUTH_PROVIDER_API_URL: "http://iam-staff-api:8000"
-      MASTER_DATA_API_KEYCLOAK_CLIENT_ID: participant-registry-staff-portal
+      MASTER_DATA_API_KEYCLOAK_CLIENT_ID: participant-reg-staff-portal
       MASTER_DATA_API_AUTH_REDIS_URL: "redis://redis:6379/0"
       MASTER_DATA_API_AUTH_VERIFY_SSL: "false"
     ports:
@@ -486,7 +486,7 @@ services:
       REGISTRY_STAFF_PORTAL_API_APPLICATION_REFERENCE_FORMAT: "{DATE:%Y%b%d|upper}-{SECONDS:5}-{RAND:4}"
       REGISTRY_STAFF_PORTAL_API_AUTH_ENABLED: "false"
       REGISTRY_STAFF_PORTAL_API_AUTH_PROVIDER_API_URL: "http://iam-staff-api:8000"
-      REGISTRY_STAFF_PORTAL_API_KEYCLOAK_CLIENT_ID: participant-registry-staff-portal
+      REGISTRY_STAFF_PORTAL_API_KEYCLOAK_CLIENT_ID: participant-reg-staff-portal
       REGISTRY_STAFF_PORTAL_API_AUTH_REDIS_URL: "redis://redis:6379/0"
       REGISTRY_STAFF_PORTAL_API_REGISTRANT_AUTH_REDIS_URL: "redis://redis:6379/0"
       REGISTRY_STAFF_PORTAL_API_AUDIT_ENABLED: "false"
@@ -804,7 +804,7 @@ services:
       IAM_URL: "http://localhost:${IAM_STAFF_PORT:-8120}"
       KEYCLOAK_LOGOUT_URL: "http://localhost:${KEYCLOAK_PORT:-8090}/realms/staff/protocol/openid-connect/logout"
       LOGIN_PROVIDER_ID: "1"
-      APPLICATION_MNEMONIC: participant-registry-staff-portal
+      APPLICATION_MNEMONIC: participant-reg-staff-portal
       COOKIE_DOMAIN: localhost
       REDIRECT_URL: "http://localhost:${DA_REGISTRY_UI_PORT:-3101}"
       # The image's middleware builds a CSP of `img-src 'self' blob: data:` plus a

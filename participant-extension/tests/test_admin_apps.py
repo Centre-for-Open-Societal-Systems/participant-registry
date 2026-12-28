@@ -30,7 +30,7 @@ def token(**claims):
 
 
 A2C = token(azp="a2c-service", preferred_username="service-account-a2c-service")
-OPERATOR = token(azp="participant-registry-staff-portal", preferred_username="nina.patel")
+OPERATOR = token(azp="participant-reg-staff-portal", preferred_username="nina.patel")
 
 
 @pytest.fixture(autouse=True)

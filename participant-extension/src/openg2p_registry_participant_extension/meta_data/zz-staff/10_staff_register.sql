@@ -28,10 +28,12 @@
 -- register_domain/id_generator.
 --
 -- Approval (awe_meta_data/70_staff_approval.sql): an operator adding a person,
--- registry.intake_form.pstaff, two stages; an admin app (A2C) adding one on its
--- own form, registry.intake_form.pstaff_admin, no stage; a change,
--- registry.change_request.pstaff, two stages, skipped when an admin app sends
--- it (register_domain/services/admin_apps.py).
+-- registry.intake_form.pstaff.validator-supervisor, two stages (Intake
+-- Validator, then Data Supervisor); an admin app (A2C) adding one on its own
+-- form, registry.intake_form.pstaff_admin, no stage; a change,
+-- registry.change_request.pstaff.validator-supervisor, two stages (Data
+-- Validator, then Data Supervisor), skipped when an admin app sends it
+-- (register_domain/services/admin_apps.py).
 
 -- 1. Register definition
 INSERT INTO "public"."g2p_register_definitions" ("register_id","register_mnemonic","register_subject","register_description","master_register_id","register_rank","functional_id_generation_required","register_purpose","program_id","program_mnemonic","register_icon","has_image","dedup_is_enabled","dedup_threshold_score","completion_score_required","outgest_applicable","requires_registrant_authentication","registrant_authentication_validity_days","registrant_re_auth_warning_days_before") VALUES
@@ -635,8 +637,8 @@ ON CONFLICT ("tab_section_id") DO UPDATE SET
 
 -- 6. Approval: the register's own policies (awe_meta_data/70_staff_approval.sql)
 INSERT INTO "public"."g2p_registry_awe_policy_configurations" ("awe_policy_config_id","policy_scope","register_id","intake_form_id","section_id","policy_type","policy_key","context_field_names") VALUES
-('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c30','REGISTER','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10','','','registry.change_request','registry.change_request.pstaff',NULL),
-('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c31','INTAKE_FORM','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c11','','registry.intake_form','registry.intake_form.pstaff',NULL),
+('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c30','REGISTER','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10','','','registry.change_request','registry.change_request.pstaff.validator-supervisor',NULL),
+('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c31','INTAKE_FORM','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c11','','registry.intake_form','registry.intake_form.pstaff.validator-supervisor',NULL),
 ('9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c32','INTAKE_FORM','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c13','','registry.intake_form','registry.intake_form.pstaff_admin',NULL)
 ON CONFLICT ("awe_policy_config_id") DO UPDATE SET
     "policy_scope" = EXCLUDED."policy_scope", "register_id" = EXCLUDED."register_id",
