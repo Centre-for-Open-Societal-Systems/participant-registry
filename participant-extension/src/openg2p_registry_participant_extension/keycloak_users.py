@@ -64,8 +64,10 @@ carries on next time with the records never tried first. Keycloak out of reach
 (no connection, no token) touches no record and counts no try. Why the last
 run stopped, and since when, is the one row of the table staff_keycloak_runs.
 
-An account is disabled, and its sessions ended, when its record stops being
-active, and enabled again when it is active again.
+An account is disabled, and its sessions ended, when its record or its
+organisation stops being active, and enabled again when both are active again.
+That is the first step of a run, for every account that is due, so nothing
+else in the run holds it up.
 
 Settings (environment of the celery worker):
   STAFF_KEYCLOAK_USERS_ENABLED       "true" to switch it on
@@ -255,10 +257,20 @@ _ACCOUNTS = f"""
     ORDER BY k.account_at NULLS FIRST, k.updated_at
     LIMIT :batch
 """
-# The accounts of people who are no longer active and can still sign in, and
-# the accounts this code closed of people who are active again.
-ACCOUNTS_TO_CLOSE = _ACCOUNTS.format(which="d.record_status <> 'ACTIVE' AND NOT k.account_closed")
-ACCOUNTS_TO_OPEN = _ACCOUNTS.format(which="d.record_status = 'ACTIVE' AND k.account_closed")
+# The person's organisation is not active. Its staff are made Inactive with it
+# (staff_follow_organisation.py), so this only says something when a record was
+# changed in another way: an account is never open for an inactive organisation.
+_ORGANISATION_CLOSED = """EXISTS (
+          SELECT 1 FROM "public"."g2p_register_organisations" o
+          WHERE o.record_status <> 'ACTIVE'
+            AND (o.functional_record_id = d.organisation_id OR o.internal_record_id = d.link_internal_record_id))"""
+# The accounts of people who are no longer active, or whose organisation is
+# not, and can still sign in; and the accounts this code closed of people who
+# are active again, as their organisation is.
+ACCOUNTS_TO_CLOSE = _ACCOUNTS.format(
+    which=f"(d.record_status <> 'ACTIVE' OR {_ORGANISATION_CLOSED}) AND NOT k.account_closed")
+ACCOUNTS_TO_OPEN = _ACCOUNTS.format(
+    which=f"d.record_status = 'ACTIVE' AND NOT {_ORGANISATION_CLOSED} AND k.account_closed")
 ACCOUNT_OUTCOME = f"""
     UPDATE "public"."{TABLE}"
     SET account_closed = :closed, account_error = :error, account_at = now()
@@ -825,18 +837,24 @@ def send_waiting_invites(conn, admin: KeycloakAdmin, cfg: dict) -> tuple[int, st
     return sent, None
 
 
-def follow_status(conn, admin: KeycloakAdmin, cfg: dict) -> tuple[int, int, str | None]:
-    """Keep the accounts in step with the record status: disable the account
-    of a person who is no longer active, enable again one this code disabled
-    when the person is active again. (closed, reopened, why the step stopped
-    or None). An account that is not the record's own (another username) or
-    that Keycloak no longer has is marked with the reason and left. One that
+def follow_status(conn, admin: KeycloakAdmin, cfg: dict, enabled: bool) -> tuple[int, str | None]:
+    """Keep the accounts in step with the record status. enabled=False:
+    disable the accounts of people who are no longer active, or whose
+    organisation is not. enabled=True: enable again those this code disabled,
+    once the person and the organisation are active again. (how many, why the
+    step stopped or None).
+
+    It goes on, a batch at a time, until no account is due: a whole bank is
+    closed in one run. Every account looked at is marked, and so is not found
+    again. An account that is not the record's own (another username) or that
+    Keycloak no longer has is marked with the reason and left. One that
     Keycloak refuses is recorded and tried again after ACCOUNT_WAIT; Keycloak
     out of reach stops the step and marks nothing."""
     params = {"batch": cfg["batch"], "wait": ACCOUNT_WAIT}
-    done, refused = {False: 0, True: 0}, 0
-    for query, enabled in ((ACCOUNTS_TO_CLOSE, False), (ACCOUNTS_TO_OPEN, True)):
-        for row in conn.execute(text(query), params).mappings().all():
+    query = ACCOUNTS_TO_OPEN if enabled else ACCOUNTS_TO_CLOSE
+    done, refused = 0, 0
+    while rows := conn.execute(text(query), params).mappings().all():
+        for row in rows:
             outcome = {"id": row["internal_record_id"], "closed": not enabled, "error": None}
             try:
                 answer = admin.set_enabled(row["keycloak_user_id"], enabled, row["functional_record_id"])
@@ -846,9 +864,9 @@ def follow_status(conn, admin: KeycloakAdmin, cfg: dict) -> tuple[int, int, str 
                 elif answer == "GONE":
                     outcome["error"] = "Keycloak no longer has this account"
                 else:
-                    done[enabled] += 1
+                    done += 1
             except KeycloakUnavailable as error:
-                return done[False], done[True], str(error)[:500]
+                return done, str(error)[:500]
             except Exception as error:  # noqa: BLE001 - one account's failure must not stop the others
                 outcome["closed"], outcome["error"] = enabled, str(error)[:500]
                 refused = refused + 1 if isinstance(error, KeycloakRefused) else 0
@@ -857,9 +875,8 @@ def follow_status(conn, admin: KeycloakAdmin, cfg: dict) -> tuple[int, int, str 
             conn.execute(text(ACCOUNT_OUTCOME), outcome)
             conn.commit()
             if refused >= STOP_AFTER:
-                stopped = f"Keycloak refused {STOP_AFTER} accounts in a row, the last: {outcome['error']}"[:500]
-                return done[False], done[True], stopped
-    return done[False], done[True], None
+                return done, f"Keycloak refused {STOP_AFTER} accounts in a row, the last: {outcome['error']}"[:500]
+    return done, None
 
 
 def follow_roles(conn, admin: KeycloakAdmin, cfg: dict) -> tuple[int, str | None]:
@@ -968,10 +985,12 @@ def sync_pending(engine, cfg: dict | None = None, admin: KeycloakAdmin | None = 
             conn.execute(text(CREATE_RUNS_TABLE))
             conn.commit()
             add_invite_columns(conn)
-            rows = conn.execute(text(PENDING), _due(cfg)).mappings().all()
-            # Nothing to create, no mail to send, no status to follow: only role changes are left to look at.
             admin = admin or KeycloakAdmin(cfg)
             stopped, refused = None, 0
+            # First: the accounts of people who may no longer sign in. Nothing below may hold this up.
+            if cfg.get("follow_status"):
+                counts["CLOSED"], stopped = follow_status(conn, admin, cfg, enabled=False)
+            rows = conn.execute(text(PENDING), _due(cfg)).mappings().all() if stopped is None else []
             for row in rows:
                 record = dict(row)
                 outcome = {"id": record["internal_record_id"], "staff_id": record["functional_record_id"],
@@ -1008,9 +1027,9 @@ def sync_pending(engine, cfg: dict | None = None, admin: KeycloakAdmin | None = 
             # After the accounts: the invite mails, of this run and of earlier ones that failed.
             if stopped is None and cfg.get("invite_email"):
                 counts["INVITED"], stopped = send_waiting_invites(conn, admin, cfg)
-            # Last: the accounts of people whose record stopped being active, or is active again.
+            # The accounts of people who are active again.
             if stopped is None and cfg.get("follow_status"):
-                counts["CLOSED"], counts["REOPENED"], stopped = follow_status(conn, admin, cfg)
+                counts["REOPENED"], stopped = follow_status(conn, admin, cfg, enabled=True)
             # And a role that changed since the account got its roles.
             if stopped is None:
                 counts["ROLES"], stopped = follow_roles(conn, admin, cfg)

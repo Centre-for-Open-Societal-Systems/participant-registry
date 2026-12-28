@@ -148,7 +148,9 @@ request carries one section's fields: a change to Bank Agent must bring the
 woreda. A person keeps their organisation: working for another bank is a new
 record. One email and one phone number per person (see above). The record header
 makes a person Inactive, with a reason, or Active again while their organisation
-is Active; an organisation cannot be made Inactive while it has active staff. The
+is Active. When an organisation is made Inactive, its active staff are made Inactive with it, in the same
+approval, and their sign-ins are closed; when it is Active again, those same people are too, and nobody who was
+made Inactive on their own account (`staff_follow_organisation.py`). The
 Staff ID is `PS-` and 10 digits, from the ID generator pool `staff`.
 
 A person a Bank Admin adds from A2C needs no registry approval (the Bank Admin

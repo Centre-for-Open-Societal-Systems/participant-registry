@@ -887,10 +887,12 @@ class StatusConn(Conn):
         sql = str(statement)
         if sql == ku.ACCOUNTS_TO_CLOSE:
             self.statements.append(sql)
-            return Rows(self.to_close)
+            batch, self.to_close = self.to_close[:params["batch"]], self.to_close[params["batch"]:]
+            return Rows(batch)
         if sql == ku.ACCOUNTS_TO_OPEN:
             self.statements.append(sql)
-            return Rows(self.to_open)
+            batch, self.to_open = self.to_open[:params["batch"]], self.to_open[params["batch"]:]
+            return Rows(batch)
         if sql == ku.ACCOUNT_OUTCOME:
             self.marks.append(params)
             return Rows([])
@@ -904,14 +906,14 @@ def account(n):
 class AccountsFollowTheStatusTests(unittest.TestCase):
     def test_the_account_of_an_inactive_person_is_closed_and_marked(self):
         conn, admin = StatusConn(to_close=[account(1)]), StatusAdmin()
-        self.assertEqual(ku.follow_status(conn, admin, INVITE), (1, 0, None))
+        self.assertEqual(ku.follow_status(conn, admin, INVITE, enabled=False), (1, None))
         self.assertEqual(admin.calls, [("kc-1", False, "PS-1000000001")])
         self.assertEqual(conn.marks, [{"id": "rec-1", "closed": True, "error": None}])
         self.assertGreaterEqual(conn.commits, 1)
 
     def test_the_account_of_a_person_made_active_again_is_opened(self):
         conn, admin = StatusConn(to_open=[account(2)]), StatusAdmin()
-        self.assertEqual(ku.follow_status(conn, admin, INVITE), (0, 1, None))
+        self.assertEqual(ku.follow_status(conn, admin, INVITE, enabled=True), (1, None))
         self.assertEqual(admin.calls, [("kc-2", True, "PS-1000000002")])
         self.assertEqual(conn.marks, [{"id": "rec-2", "closed": False, "error": None}])
 
@@ -924,10 +926,23 @@ class AccountsFollowTheStatusTests(unittest.TestCase):
         for query in (ku.ACCOUNTS_TO_CLOSE, ku.ACCOUNTS_TO_OPEN):
             self.assertIn("k.keycloak_user_id IS NOT NULL", query)
 
+    def test_a_whole_bank_is_closed_in_one_run(self):
+        people = [{**account(1), "internal_record_id": f"rec-{n}", "keycloak_user_id": f"kc-{n}"} for n in range(60)]
+        conn, admin = StatusConn(to_close=people), StatusAdmin()
+        self.assertEqual(ku.follow_status(conn, admin, {**INVITE, "batch": 25}, enabled=False), (60, None))
+        self.assertEqual(len(conn.marks), 60)
+
+    def test_an_account_is_open_only_while_the_organisation_is_active_too(self):
+        self.assertIn("(d.record_status <> 'ACTIVE' OR EXISTS (", ku.ACCOUNTS_TO_CLOSE)
+        self.assertIn("d.record_status = 'ACTIVE' AND NOT EXISTS (", ku.ACCOUNTS_TO_OPEN)
+        for query in (ku.ACCOUNTS_TO_CLOSE, ku.ACCOUNTS_TO_OPEN):
+            self.assertIn("o.functional_record_id = d.organisation_id OR o.internal_record_id = d.link_internal_record_id",
+                          query)
+
     def test_someone_elses_account_or_one_that_is_gone_is_marked_with_why_and_not_tried_again(self):
         conn = StatusConn(to_close=[account(1), account(2)])
         admin = StatusAdmin({"kc-1": "FOREIGN", "kc-2": "GONE"})
-        self.assertEqual(ku.follow_status(conn, admin, INVITE), (0, 0, None))
+        self.assertEqual(ku.follow_status(conn, admin, INVITE, enabled=False), (0, None))
         self.assertEqual([m["closed"] for m in conn.marks], [True, True])
         self.assertIn("another username", conn.marks[0]["error"])
         self.assertIn("no longer has", conn.marks[1]["error"])
@@ -936,7 +951,7 @@ class AccountsFollowTheStatusTests(unittest.TestCase):
         conn = StatusConn(to_close=[account(1), account(2)])
         admin = StatusAdmin({"kc-1": ValueError("Keycloak did not disable the account (400): nope")})
         with self.assertLogs("staff-keycloak-users", level="ERROR"):
-            self.assertEqual(ku.follow_status(conn, admin, INVITE), (1, 0, None))
+            self.assertEqual(ku.follow_status(conn, admin, INVITE, enabled=False), (1, None))
         self.assertEqual(conn.marks[0], {"id": "rec-1", "closed": False,
                                          "error": "Keycloak did not disable the account (400): nope"})
         self.assertEqual(conn.marks[1], {"id": "rec-2", "closed": True, "error": None})
@@ -944,7 +959,7 @@ class AccountsFollowTheStatusTests(unittest.TestCase):
     def test_keycloak_out_of_reach_stops_the_step_and_marks_nothing(self):
         conn = StatusConn(to_close=[account(1), account(2)])
         admin = StatusAdmin({"kc-1": ku.KeycloakUnavailable("Keycloak cannot be reached")})
-        self.assertEqual(ku.follow_status(conn, admin, INVITE), (0, 0, "Keycloak cannot be reached"))
+        self.assertEqual(ku.follow_status(conn, admin, INVITE, enabled=False), (0, "Keycloak cannot be reached"))
         self.assertEqual((conn.marks, admin.calls), ([], [("kc-1", False, "PS-1000000001")]))
 
     def test_a_failed_account_waits_before_it_is_tried_again(self):
@@ -961,7 +976,9 @@ class RunFollowsTheStatusTests(unittest.TestCase):
         def execute(self, statement, params=None):
             sql = str(statement)
             if sql == ku.ACCOUNTS_TO_CLOSE:
-                return Rows(self.to_close)
+                self.statements.append(sql)
+                batch, self.to_close = self.to_close[:params["batch"]], self.to_close[params["batch"]:]
+                return Rows(batch)
             if sql == ku.ACCOUNT_OUTCOME:
                 self.marks.append(params)
                 return Rows([])
@@ -973,6 +990,19 @@ class RunFollowsTheStatusTests(unittest.TestCase):
         counts = ku.sync_pending(Engine(conn), {**INVITE, "follow_status": True}, admin=admin)
         self.assertEqual((counts["CLOSED"], counts["REOPENED"]), (1, 0))
         self.assertEqual(conn.marks, [{"id": "rec-1", "closed": True, "error": None}])
+
+    def test_the_accounts_are_closed_before_anything_else(self):
+        conn = self.RunStatusConn([account(1)])
+        ku.sync_pending(Engine(conn), {**INVITE, "follow_status": True}, admin=StatusAdmin())
+        self.assertLess(conn.statements.index(ku.ACCOUNTS_TO_CLOSE), conn.statements.index(ku.PENDING))
+
+    def test_keycloak_out_of_reach_while_closing_stops_the_run(self):
+        conn = self.RunStatusConn([account(1)])
+        conn.pending = [person(2)]
+        admin = StatusAdmin({"kc-1": ku.KeycloakUnavailable("no token")})
+        with self.assertLogs("staff-keycloak-users", level="WARNING"):
+            ku.sync_pending(Engine(conn), {**INVITE, "follow_status": True}, admin=admin)
+        self.assertEqual((conn.records, conn.marks, conn.runs), ([], [], [{"reason": "no token"}]))
 
     def test_a_run_with_the_setting_off_leaves_the_accounts_alone(self):
         conn, admin = self.RunStatusConn([account(1)]), StatusAdmin()

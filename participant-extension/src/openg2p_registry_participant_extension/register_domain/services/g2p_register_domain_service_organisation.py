@@ -26,8 +26,9 @@ that is waiting for approval; the record being saved is left out by its id.
 The unique index on active records (startup_migration.py) is the last guard.
 
 The status: the record header makes an organisation Inactive, or Active again.
-Inactive needs a reason, and is refused while the organisation has active
-staff: make them Inactive first. Active again is refused while another active
+Inactive needs a reason, and its active staff are made Inactive with it when the
+change is approved; Active again brings those people back
+(staff_follow_organisation.py). Active again is refused while another active
 organisation holds the TIN.
 
 The partner ID is given by the registry when the organisation is approved; a
@@ -40,7 +41,7 @@ import re
 from openg2p_registry_core.services import G2PRegisterDomainService
 from sqlalchemy import text
 
-from . import location_depth
+from . import location_depth, staff_follow_organisation
 from .change_target import change_target
 from .derivations import FLAT_GEO_COLUMNS, GEO_LEVELS, derive_payload, derive_record, flatten_location, location_names
 from .domain_validation_utils import validation_error
@@ -129,22 +130,6 @@ def tin_duplicate_message(registered_id: str | None, other_reference: str | None
     return None
 
 
-# The active staff of an organisation, by the organisation record's id.
-_ACTIVE_STAFF_SQL = (
-    'SELECT COUNT(*) FROM "public"."g2p_register_staffs" s JOIN "public"."g2p_register_organisations" o '
-    'ON s."organisation_id" = o."functional_record_id" '
-    "WHERE o.\"internal_record_id\"::text = :id AND s.\"record_status\" = 'ACTIVE'"
-)
-
-
-async def active_staff_count(record_id: str) -> int:
-    """How many active staff members the organisation with this record id has."""
-    from openg2p_fastapi_common.context import dbengine
-
-    async with dbengine.get().connect() as conn:
-        return int((await conn.execute(text(_ACTIVE_STAFF_SQL), {"id": record_id})).scalar_one() or 0)
-
-
 async def stored_values(record_id: str, fields: list[str]) -> dict:
     """The values the Organisation register holds for a record, else the
     latest ones of its intake form; {} when neither has the record."""
@@ -188,7 +173,6 @@ class G2PRegisterDomainServiceOrganisation(G2PRegisterDomainService):
             self._validate_required(record, sections)
             await self._check_tin_unique(record)
             await self._active_again_keeps_the_tin_free(record)
-            await self._inactive_has_no_active_staff(record)
             await derive_record(record, phone_fields=tuple(PHONE_LABELS))
 
     # ------------------------------------------------ after a change request --
@@ -196,6 +180,11 @@ class G2PRegisterDomainServiceOrganisation(G2PRegisterDomainService):
         """Phones and location names/codes are applied with the change they follow."""
         await super().pre_approve(change_request, session)
         await derive_payload(change_request, session, phone_fields=tuple(PHONE_LABELS))
+
+    async def post_approve(self, change_request, session):
+        """Its staff follow a change of its status, in the same transaction."""
+        await super().post_approve(change_request, session)
+        await staff_follow_organisation.organisation_changed(change_request, session)
 
     # ------------------------------------------------------------ validation --
     @staticmethod
@@ -363,20 +352,6 @@ class G2PRegisterDomainServiceOrganisation(G2PRegisterDomainService):
         if registered:
             validation_error(
                 f"Cannot make this organisation Active: its TIN is now registered as {registered}."
-            )
-
-    @staticmethod
-    async def _inactive_has_no_active_staff(record: dict) -> None:
-        """An organisation is made Inactive once its staff are: an active staff
-        member of an inactive organisation could still sign in."""
-        record_id = change_target.get()
-        if not record_id or _text(record, "record_status") != "INACTIVE":
-            return
-        count = await active_staff_count(record_id) if record_id else 0
-        if count:
-            validation_error(
-                f"Cannot make this organisation Inactive: {count} of its staff are still Active. "
-                "Make them Inactive first."
             )
 
     @staticmethod
