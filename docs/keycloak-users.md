@@ -74,9 +74,11 @@ Records that shared an email before that rule are found here.
 ## When it runs
 
 - Right after the platform's worker gives an approved record its staff ID.
-- Every `STAFF_KEYCLOAK_RETRY_SECONDS` (default 600) it looks again for what is
+- Every `STAFF_KEYCLOAK_RETRY_SECONDS` (default 600; the chart sets 120) it looks again for what is
   due: records without an account yet, and failures whose wait is over.
-- In batches of `STAFF_KEYCLOAK_BATCH` (default 25), one run at a time across
+- First of all it closes the accounts of people who may no longer sign in, all
+  of them in that run, however many there are.
+- The rest in batches of `STAFF_KEYCLOAK_BATCH` (default 25), one run at a time across
   workers: records never tried first (oldest first), then the failures that are
   due. Switching it on in an environment that already has records creates their
   accounts batch by batch.
@@ -119,6 +121,26 @@ while this code holds the account disabled), `account_error` (what Keycloak
 said when the last try failed, or why the account was left alone) and
 `account_at`. A try that Keycloak refuses is made again after 15 minutes.
 `STAFF_KEYCLOAK_FOLLOW_STATUS=false` switches this off.
+
+### An organisation that is made inactive
+
+Its active staff are made Inactive with it, in the approval of that change, and
+their accounts are disabled at the next run. Each person's record says why, and
+their history has a row with the organisation's change request.
+
+When the organisation is made Active again, the people who went with it are
+Active again and their accounts are enabled. Someone made Inactive on their own
+account, before or while the organisation was Inactive, stays so. Someone whose
+phone number was taken in the meantime stays Inactive too: the reason on their
+record names who has it. Change the number, then make them Active.
+
+What was sent while the organisation was Active and is approved after it is
+Inactive cannot open an account: a new staff member is written as Inactive, and
+comes back with the organisation; a change that makes a person Active is refused.
+
+As a safeguard the worker reads the organisation's status as well: an account is
+never open while its organisation is not active, whatever the person's record says.
+A token a person already holds for the partner APIs works until it expires.
 
 ```sql
 -- People who are not active and whose account is still open, or could not be closed:

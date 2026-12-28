@@ -141,14 +141,9 @@ class StatusTests(unittest.TestCase):
         _, lookup = validate({"record_status": "ACTIVE"}, owner=("ORG-1234567890", None), stored={"tin": "1234567890"})
         lookup.assert_not_awaited()
 
-    def test_inactive_is_refused_while_the_organisation_has_active_staff(self):
-        record = {"record_status": "INACTIVE", "record_status_reason": "MOU ended"}
-        with mock.patch.object(org, "active_staff_count", mock.AsyncMock(return_value=3)):
-            refused(self, dict(record), "Cannot make this organisation Inactive: 3 of its staff are still Active.",
-                    target="rec-1")
-        with mock.patch.object(org, "active_staff_count", mock.AsyncMock(return_value=0)) as count:
-            validate(dict(record), target="rec-1")
-        count.assert_awaited_once_with("rec-1")
+    def test_inactive_does_not_ask_for_the_staff_to_be_inactive_first(self):
+        # They go with it when the change is approved (test_staff_follow_organisation.py).
+        validate({"record_status": "INACTIVE", "record_status_reason": "MOU ended"}, target="rec-1")
 
     def test_active_again_with_a_free_tin_passes(self):
         validate({"record_status": "ACTIVE"}, stored={"tin": "1234567890"}, target="rec-1")

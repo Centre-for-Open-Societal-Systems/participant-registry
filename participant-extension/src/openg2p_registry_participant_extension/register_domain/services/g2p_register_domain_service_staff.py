@@ -28,7 +28,9 @@ gender, language, and the role.
   of one section only: a change to Bank Agent must bring the woreda with it.
 * One email and one phone number per person (contact_uniqueness.py).
 * The status: the record header makes a person Inactive, with a reason, or
-  Active again; Active again needs the organisation to be Active.
+  Active again; Active again needs the organisation to be Active. A person is
+  made Inactive with their organisation, and Active again with it
+  (staff_follow_organisation.py).
 """
 
 import logging
@@ -38,7 +40,7 @@ from openg2p_registry_core.services import G2PRegisterDomainService
 from sqlalchemy import text
 
 from ... import contact_uniqueness
-from . import location_depth
+from . import location_depth, staff_follow_organisation
 from .change_target import change_target
 from .choice_check import move_renamed_codes, move_renamed_codes_when_applied
 from .derivations import FLAT_GEO_COLUMNS, GEO_LEVELS, derive_payload, derive_record, flatten_location, location_names
@@ -464,7 +466,8 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
         request waited for its approvers. A renamed Master Data code (GENDER
         MALE -> Male) is applied as the list has it (choice_check.py). Phones,
         the woreda cut, and the names and codes are applied with the change
-        they follow."""
+        they follow. Active again is refused when the organisation is no longer
+        Active."""
         await super().pre_approve(change_request, session)
         await derive_payload(
             change_request,
@@ -476,6 +479,14 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
         message = await contact_uniqueness.taken_by_change_request(change_request, session)
         if message:
             validation_error("Cannot apply this change. " + message)
+        message = await staff_follow_organisation.why_not_active(change_request, session)
+        if message:
+            validation_error("Cannot make this staff member Active: " + message)
+
+    async def post_ingest(self, register_id, register_row, session):
+        """Someone whose organisation was made Inactive while they waited for approval is Inactive too."""
+        await super().post_ingest(register_id, register_row, session)
+        await staff_follow_organisation.staff_added(register_row, session)
 
     # --------------------------------------------------- search / record name --
     _NAME_KEYS = ("first_name", "middle_name", "last_name")

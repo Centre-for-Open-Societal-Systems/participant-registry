@@ -45,8 +45,8 @@ set up again with the new policy.
 ## An organisation that stops being active
 
 The partner is disabled in Partner Management and its binding is suspended in the Consent Manager. When the
-organisation is active again, both are enabled again. (An organisation cannot be made Inactive while it has active
-staff, so its staff accounts are already disabled by then.)
+organisation is active again, both are enabled again. Its staff are made Inactive with it, and their accounts are
+disabled ([keycloak-users](keycloak-users.md), "An organisation that is made inactive").
 
 ## The policy
 

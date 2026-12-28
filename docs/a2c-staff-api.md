@@ -274,7 +274,7 @@ reason below, and nothing is stored: send it again.
 | Enable again | `staff_record_section_00` | `record_status: "ACTIVE"` |
 
 A new name or role reaches the person's Keycloak account at the worker's next
-run (every 10 minutes by default, `STAFF_KEYCLOAK_RETRY_SECONDS`), and they see
+run (every 2 minutes in our chart, `STAFF_KEYCLOAK_RETRY_SECONDS`), and they see
 it at their next sign-in. A disabled person's account is disabled at that run
 too, so they can no longer sign in; enabled again, it is opened again.
 A person is never deleted.
@@ -291,7 +291,9 @@ Refusals (`REQ-VAL-001`):
 
 The Staff register's own rules apply too, for every caller: one email and one
 phone per person, Inactive needs a reason, Active again only while the bank is
-Active and the phone is free.
+Active and the phone is free. When a bank is made Inactive in the registry, its
+people become Inactive with it; when it is Active again, so are those people,
+and nobody who was disabled on their own account.
 
 A changed email is not sent by A2C: the email is the sign-in, and an operator
 changes it in the registry.
