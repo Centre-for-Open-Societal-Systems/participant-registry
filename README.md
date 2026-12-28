@@ -131,7 +131,7 @@ own.
 | What | Where |
 |---|---|
 | Register, form, record page, labels | `meta_data/zz-staff/10_staff_register.sql` |
-| Approval policies | `awe_meta_data/70_staff_approval.sql` (`registry.intake_form.pstaff`, `registry.change_request.pstaff`) |
+| Approval policies | `awe_meta_data/70_staff_approval.sql` (`registry.intake_form.pstaff.validator-supervisor`, `registry.change_request.pstaff.validator-supervisor`, `registry.intake_form.pstaff_admin`) |
 | Tables and fields | `register_domain/models/staff.py`, `register_domain/schemas/staff.py` (`g2p_register_staffs`, `g2p_register_history_staffs`, `g2p_intake_form_staffs`) |
 | Rules of the form | `register_domain/services/g2p_register_domain_service_staff.py` |
 
