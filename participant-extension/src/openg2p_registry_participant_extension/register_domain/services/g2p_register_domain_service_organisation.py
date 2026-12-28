@@ -208,6 +208,12 @@ class G2PRegisterDomainServiceOrganisation(G2PRegisterDomainService):
             await self._inactive_has_no_active_staff(record)
             self._flatten_location(record)
 
+    # ------------------------------------------------ after a change request --
+    async def pre_approve(self, change_request, session):
+        """The names and codes are applied with the address they follow."""
+        await super().pre_approve(change_request, session)
+        await location_depth.flatten_when_applied(change_request, session, self._flatten_location)
+
     # ------------------------------------------------------------ validation --
     @staticmethod
     def _normalise_source(record: dict) -> None:
