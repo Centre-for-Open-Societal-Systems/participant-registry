@@ -8,7 +8,10 @@ request), as the Fayda ID check does, so the user is told on
 the contact section and can correct it there.
 
 A value is taken by:
-  - an ACTIVE record of any register below;
+  - an ACTIVE record of any register below, and for an email an inactive one
+    too: the person's Keycloak account is disabled, not removed, and still
+    holds it, and they need it when they are made active again. An operator
+    frees it by changing the email of the inactive record;
   - a submission of any register below that is waiting for approval, or is
     approved and not yet written to the register;
   - a change request of another record that is waiting for approval and
@@ -17,7 +20,7 @@ A change request is asked again when it is applied (taken_by_change_request,
 from the domain services' pre_approve): a value someone else took meanwhile
 stops it with the reason, not with a database error or a second holder.
 It is not taken by a draft (an abandoned draft would hold the value for ever),
-a rejected submission or a record that is no longer active.
+a rejected submission or, for a phone number, a record that is no longer active.
 
 The record being saved is left out by its internal_record_id, so saving a
 section again, or a change request on the record itself, is not a duplicate of
@@ -64,6 +67,7 @@ class Rule:
     key_sql: str  # how the column is compared, in SQL; {column} is the column
     key: Callable[[object], str]  # the same comparison, in Python
     advice: str  # what to do about a value that is registered
+    inactive_advice: str = ""  # the same when its holder is inactive; empty: an inactive record holds no value
 
     def key_of(self, column: str) -> str:
         return self.key_sql.format(column=column)
@@ -86,10 +90,11 @@ class Rule:
 
     def registered_sql(self, register: Register) -> str:
         column = f'"{self.column}"'
+        holders = "'ACTIVE', 'INACTIVE'" if self.inactive_advice else "'ACTIVE'"
         return (
-            f'SELECT "functional_record_id" FROM "public"."{register.register_table}" '
-            f"WHERE {self.key_of(column)} = :value AND \"record_status\" = 'ACTIVE' "
-            'AND "internal_record_id"::text <> :own LIMIT 1'
+            f'SELECT "functional_record_id", "record_status" FROM "public"."{register.register_table}" '
+            f'WHERE {self.key_of(column)} = :value AND "record_status" IN ({holders}) '
+            'AND "internal_record_id"::text <> :own ORDER BY "record_status" LIMIT 1'  # an active holder first
         )
 
     def submission_sql(self, register: Register) -> str:
@@ -130,6 +135,8 @@ class Rule:
         # itself is left out: the platform logs the reason (staff API, worker),
         # and a phone number or an email is personal data. The person saving it
         # knows what they typed, and the reason names the field.
+        if registered_id and registered_id.endswith(INACTIVE):
+            return f"This {self.label.lower()} is already registered as {registered_id}. {self.inactive_advice}"
         if registered_id:
             return f"This {self.label.lower()} is already registered as {registered_id}. {self.advice}"
         if other_reference and other_reference.startswith(CHANGE_REQUEST):
@@ -157,6 +164,7 @@ EMAIL = Rule(
     key_sql="lower(btrim({column}))",
     key=_email_key,
     advice="Two people cannot share an email: enter this person's own email.",
+    inactive_advice="If this is the same person, make that record Active again; if not, enter another email.",
 )
 PHONE = Rule(
     column="mobile_number",
@@ -170,6 +178,8 @@ PHONE = Rule(
 RULES = (EMAIL, PHONE)
 # How a change request is named as the holder of a value (find_owner, the reason).
 CHANGE_REQUEST = "change request "
+# How the ID of an inactive holder ends (find_owner, the reason).
+INACTIVE = " (inactive)"
 
 _TABLES_SQL = text(
     "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name = ANY(:names)"
@@ -227,9 +237,9 @@ async def _kept(rule: Rule, value, own_record_id: str, conn) -> bool:
 
 
 async def find_owner(rule: Rule, value, own_record_id: str, session=None) -> tuple[str | None, str | None]:
-    """(ID of the active record, reference of another live submission) that
-    already holds this value, in any register of REGISTERS. A record without
-    an ID yet is reported as "another record".
+    """(ID of the record, reference of another live submission) that already
+    holds this value, in any register of REGISTERS. A record without an ID yet
+    is reported as "another record"; the ID of an inactive one ends in INACTIVE.
 
     Asked on `session` when the caller has one (the submit step does, and
     holds the value's lock on it); otherwise on a connection of its own."""
@@ -246,10 +256,16 @@ async def _owner(rule: Rule, conn, params: dict) -> tuple[str | None, str | None
     names = [name for r in REGISTERS for name in (r.register_table, r.intake_table)]
     present = set((await conn.execute(_TABLES_SQL, {"names": names})).scalars())
     registers = [r for r in REGISTERS if r.register_table in present]
+    inactive = None
     for register in registers:
         row = (await conn.execute(text(rule.registered_sql(register)), params)).first()
         if row is not None:
-            return str(row[0] or "another record"), None
+            holder = str(row[0] or "another record")
+            if row[1] == "ACTIVE":
+                return holder, None
+            inactive = inactive or holder + INACTIVE
+    if inactive:
+        return inactive, None
     for register in registers:
         if register.intake_table not in present:
             continue

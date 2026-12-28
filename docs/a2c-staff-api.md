@@ -168,14 +168,16 @@ Then the contact and the bank sections, with the same `submission_id` and
 | `first_name`, `middle_name`, `last_name` | The person's name, father's name and grandfather's name. Required. Letters (Latin or Ethiopic), spaces, `'` and `-`, up to 100 characters each |
 | `gender` | Master Data `GENDER`, for example `Female`, `Male`. Required |
 | `language` | `en`, `am`, `sw`, `om` or `ti` (A2C's). Required |
-| `email` | The work email; it becomes the person's sign-in. Required. One person per email |
+| `email` | The work email; it becomes the person's sign-in. Required. One person per email, an inactive person's included: to bring someone back, enable them again (section 3) |
 | `mobile_number` | An Ethiopian number: 9 digits, after `0` or `+251` if given. Required. One person per phone |
 | `organisation_id` | The `ORG-` ID of the Bank Admin's bank, which must be Active. Required |
 | `role` | `BANK_AGENT` or `BANK_HELPDESK`. A Bank Admin cannot add a Bank Admin: an operator does that in the registry |
 | `geo_lowest_level_value_id`, `geo_code_hierarchy_json` | One woreda of Master Data, as above (`level-region` → `level-zone` → `level-woreda` from the Master Data API's `/geo/get_geo_level_values`). **Required for a Bank Agent**, whom A2C finds for a lead by the farmer's woreda; optional for Bank Helpdesk. A kebele is cut back to its woreda |
 
 A duplicate email or phone, a missing required field or a wrong value is
-refused at once on the save, with the reason.
+refused at once on the save, with the reason. When the email is an inactive
+person's, it is `This email is already registered as PS-… (inactive). If this
+is the same person, make that record Active again; if not, enter another email.`
 
 ### 2.2 Send it
 
@@ -289,7 +291,7 @@ Refusals (`REQ-VAL-001`):
 
 The Staff register's own rules apply too, for every caller: one email and one
 phone per person, Inactive needs a reason, Active again only while the bank is
-Active and the email and phone are free.
+Active and the phone is free.
 
 A changed email is not sent by A2C: the email is the sign-in, and an operator
 changes it in the registry.

@@ -338,9 +338,9 @@ class G2PRegisterDomainServiceStaff(G2PRegisterDomainService):
 
     @staticmethod
     async def _check_contacts_unique(record: dict) -> None:
-        """One email and one phone number per person: refuse a value that an
-        active record or a live submission of any register of people already
-        holds (see contact_uniqueness)."""
+        """One email and one phone number per person: refuse a value that a
+        record or a live submission of any register of people already holds
+        (see contact_uniqueness)."""
         # The record a change request is for, when the row does not name it:
         # a section is sent whole, so a row carries the record's own number.
         own = change_target.get() or str(record.get("internal_record_id") or "")
