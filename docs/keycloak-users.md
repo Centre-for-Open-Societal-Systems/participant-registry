@@ -125,8 +125,10 @@ said when the last try failed, or why the account was left alone) and
 ### An organisation that is made inactive
 
 Its active staff are made Inactive with it, in the approval of that change, and
-their accounts are disabled at the next run. Each person's record says why, and
-their history has a row with the organisation's change request.
+their accounts are disabled at the next run. Each person's record says why.
+Each also gets an approved change request of their own, with the organisation's
+approvers, so their Version History shows the change. These count in the
+portal's number of approved change requests.
 
 When the organisation is made Active again, the people who went with it are
 Active again and their accounts are enabled. Someone made Inactive on their own

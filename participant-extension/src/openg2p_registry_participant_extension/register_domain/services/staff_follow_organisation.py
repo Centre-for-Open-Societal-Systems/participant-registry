@@ -7,10 +7,13 @@ again, the people who were made Inactive with it are Active again; anyone made
 Inactive on their own account before or since stays Inactive. The celery worker
 then closes or opens their sign-ins (keycloak_users.py).
 
-Who went with the organisation is read from the Staff register's history: the
-row written here carries the ID of the organisation's change request, and the
-last status row of a person says what they are Inactive for. No other mark is
-kept.
+Each person gets a change request of their own, already approved, and a history
+row that points to it: the portal's Version History shows the values of the
+change request, so the organisation's own would show none of the person's. It
+has the organisation's approval (awe_request_id), so the page shows who
+approved it, and the ID of the organisation's change request in its payload
+(WITH_CHANGE). The last status change of a person therefore says whether they
+went with the organisation. No other mark is kept.
 
 Two things can still arrive while the organisation is Inactive, because they
 were sent while it was Active:
@@ -40,12 +43,15 @@ from ... import contact_uniqueness
 _logger = logging.getLogger("staff-follow-organisation")
 
 ORGANISATION_REGISTER_ID = "8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10"
+STAFF_REGISTER_ID = "9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10"
 # Where the status of each register is kept in its history: the record header's section
 # (meta_data/zz-org/10_org_register.sql, meta_data/zz-staff/10_staff_register.sql).
 ORGANISATION_STATUS_SECTION = "org_record_section_00"
 STAFF_STATUS_SECTION = "staff_record_section_00"
 STAFF_TAB = "staff_details_tab"
 REASON_MAX_LENGTH = 200  # as the two registers' own rule
+# In the payload of a person's change request: the organisation's change request it was made with.
+WITH_CHANGE = "organisation_change_request_id"
 
 # A person is an organisation's by its ORG- ID, or by the link to its record until they have that ID
 # (organisation_link.py).
@@ -70,7 +76,9 @@ STAFF_CLOSED_WITH_IT = f"""
         WHERE h.internal_record_id = s.internal_record_id AND h.section_id = :section
         ORDER BY h.approved_at DESC LIMIT 1
     ) last ON last.record_status = 'INACTIVE'
-    JOIN "public"."g2p_register_change_requests" cr ON cr.change_request_id = last.change_request_id
+    JOIN "public"."g2p_register_change_request_payloads" p ON p.change_request_id = last.change_request_id
+    JOIN "public"."g2p_register_change_requests" cr
+      ON cr.change_request_id = p.change_payload -> 0 ->> '{WITH_CHANGE}'
     WHERE o.internal_record_id = :organisation AND s.record_status <> 'ACTIVE'
       AND cr.section_register_id = :register AND cr.internal_record_id = o.internal_record_id
     ORDER BY s.internal_record_id
@@ -87,8 +95,10 @@ ORGANISATION_OF = """
 
 # The change request that made the organisation Inactive.
 CLOSING_CHANGE = """
-    SELECT h.change_request_id, h.change_request_source
+    SELECT cr.change_request_id, cr.change_request_source, cr.source_partner_id, cr.awe_request_id,
+           cr.awe_request_status_summary
     FROM "public"."g2p_register_history_organisations" h
+    JOIN "public"."g2p_register_change_requests" cr ON cr.change_request_id = h.change_request_id
     WHERE h.internal_record_id = :organisation AND h.section_id = :section AND h.record_status = 'INACTIVE'
     ORDER BY h.approved_at DESC LIMIT 1
 """
@@ -107,23 +117,83 @@ def _model(name: str):
     return getattr(importlib.import_module("openg2p_registry_extensions.register_domain.models"), name)
 
 
-def _history_row(staff, *, status, reason, change_request_id, source, created_by, created_at, approved_by, approved_at):
-    return _model("G2PRegisterHistoryStaff")(
-        history_record_id=str(uuid.uuid4()),
-        internal_record_id=staff.internal_record_id,
-        subject_internal_record_id=staff.internal_record_id,
-        functional_record_id=staff.functional_record_id,
-        tab_id=STAFF_TAB,
-        section_id=STAFF_STATUS_SECTION,
-        is_primary_section=False,
-        change_request_id=change_request_id,
-        change_request_source=source,
-        record_status=status,
-        record_status_reason=reason,
-        created_by=created_by,
-        created_at=created_at,
-        approved_by=approved_by,
-        approved_at=approved_at,
+def _shown(staff) -> dict:
+    """The rest of the record header, as a change made in the portal has it."""
+    number = staff.functional_record_id
+    return {
+        # A new person has a temporary number until the worker gives them their own.
+        "functional_record_id": None if (number or "").startswith("TEMP-") else number,
+        "created_by": staff.created_by,
+        "created_at": staff.created_at.isoformat() if staff.created_at else None,
+        "last_approved_by": staff.last_approved_by,
+        "last_approved_at": staff.last_approved_at.isoformat() if staff.last_approved_at else None,
+    }
+
+
+def _record_change(session, staff, organisation_change, *, created_by, created_at, approved_by, approved_at) -> None:
+    """The person's own change request and history row for the status they now
+    have. organisation_change is the change request of the organisation it was
+    made with; None when the register has none."""
+    from openg2p_registry_core.models import G2PRegisterChangeRequest, G2PRegisterChangeRequestPayload
+
+    change_request_id = str(uuid.uuid4())
+    source = getattr(organisation_change, "change_request_source", None) or "STAFF_PORTAL"
+    values = {
+        "internal_record_id": staff.internal_record_id,
+        "functional_record_id": staff.functional_record_id,
+        "record_name": staff.record_name,
+        "record_status": staff.record_status,
+        "record_status_reason": staff.record_status_reason,
+    }
+    made = {"created_by": created_by, "created_at": created_at, "approved_by": approved_by, "approved_at": approved_at}
+    session.add(
+        G2PRegisterChangeRequest(
+            change_request_id=change_request_id,
+            record_name=staff.record_name,
+            register_id=STAFF_REGISTER_ID,
+            tab_id=STAFF_TAB,
+            section_id=STAFF_STATUS_SECTION,
+            section_register_id=STAFF_REGISTER_ID,
+            internal_record_id=staff.internal_record_id,
+            no_of_verifications_required=0,
+            no_of_verifications_done=0,
+            # Applied already: nothing for the duplicate jobs to look at.
+            deduplication_register_status="COMPLETED",
+            deduplication_change_request_status="COMPLETED",
+            approval_status="APPROVED",
+            change_request_source=source,
+            source_partner_id=getattr(organisation_change, "source_partner_id", None) or "system",
+            awe_request_id=getattr(organisation_change, "awe_request_id", None),
+            awe_request_status_summary=getattr(organisation_change, "awe_request_status_summary", None),
+            **made,
+        )
+    )
+    session.add(
+        G2PRegisterChangeRequestPayload(
+            change_request_id=change_request_id,
+            change_payload=[
+                {
+                    **values,
+                    **_shown(staff),
+                    "edit_action": "UPDATE",
+                    WITH_CHANGE: getattr(organisation_change, "change_request_id", None),
+                }
+            ],
+            search_text=" ".join(filter(None, (staff.record_name, staff.functional_record_id))),
+        )
+    )
+    session.add(
+        _model("G2PRegisterHistoryStaff")(
+            history_record_id=str(uuid.uuid4()),
+            subject_internal_record_id=staff.internal_record_id,
+            tab_id=STAFF_TAB,
+            section_id=STAFF_STATUS_SECTION,
+            is_primary_section=False,
+            change_request_id=change_request_id,
+            change_request_source=source,
+            **values,
+            **made,
+        )
     )
 
 
@@ -143,18 +213,14 @@ def _apply(session, staff, change_request, status: str, reason: str | None) -> N
     staff.record_status_reason = reason
     staff.last_approved_at = change_request.approved_at
     staff.last_approved_by = approved_by
-    session.add(
-        _history_row(
-            staff,
-            status=status,
-            reason=reason,
-            change_request_id=change_request.change_request_id,
-            source=change_request.change_request_source,
-            created_by=change_request.created_by,
-            created_at=change_request.created_at,
-            approved_by=approved_by,
-            approved_at=change_request.approved_at,
-        )
+    _record_change(
+        session,
+        staff,
+        change_request,
+        created_by=change_request.created_by,
+        created_at=change_request.created_at,
+        approved_by=approved_by,
+        approved_at=change_request.approved_at,
     )
 
 
@@ -256,22 +322,18 @@ async def staff_added(staff, session) -> None:
             text(CLOSING_CHANGE),
             {"organisation": organisation["internal_record_id"], "section": ORGANISATION_STATUS_SECTION},
         )
-    ).mappings().first()
+    ).first()
     reason = closed_reason(organisation["functional_record_id"], organisation["record_status_reason"])
     staff.record_status, staff.record_status_reason = "INACTIVE", reason
     now = datetime.now()
-    session.add(
-        _history_row(
-            staff,
-            status="INACTIVE",
-            reason=reason,
-            change_request_id=closing["change_request_id"] if closing else None,
-            source=closing["change_request_source"] if closing else "INTAKE_FORM",
-            created_by=staff.created_by,
-            created_at=now,
-            approved_by=staff.last_approved_by,
-            approved_at=now,
-        )
+    _record_change(
+        session,
+        staff,
+        closing,
+        created_by=staff.created_by,
+        created_at=now,
+        approved_by=staff.last_approved_by or "system",
+        approved_at=now,
     )
     _logger.info("A new staff member of %s was written as Inactive, as it is", organisation["functional_record_id"])
 

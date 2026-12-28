@@ -11,7 +11,8 @@ Notable changes to the Participant Registry, newest first, in the format of
 - An organisation made Inactive takes its active staff with it, in the same approval, and their sign-ins are closed.
   Before, the request was refused until each person was made Inactive first. When the organisation is Active again, so
   are the people who went with it; anyone made Inactive on their own account stays so, and so does someone whose phone
-  number was taken in the meantime, with the reason on the record.
+  number was taken in the meantime, with the reason on the record. Each person gets an approved change request of their
+  own, so their Version History shows the change and who approved it.
 - The worker closes accounts before its other work, and all that are due in one run; before, 25 at a time. The chart
   now runs it every 2 minutes (`STAFF_KEYCLOAK_RETRY_SECONDS`), so that is how soon a sign-in is closed.
 

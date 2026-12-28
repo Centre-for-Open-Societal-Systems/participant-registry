@@ -4,6 +4,7 @@ Imports openg2p_registry_core, so it runs in the container, not on a bare host.
 """
 
 import asyncio
+import json
 import sys
 import types
 import unittest
@@ -11,7 +12,7 @@ from datetime import datetime
 from unittest import mock
 
 from openg2p_registry_core.errors import G2PRegistryException
-from openg2p_registry_core.models import G2PRegisterChangeRequestPayload
+from openg2p_registry_core.models import G2PRegisterChangeRequest, G2PRegisterChangeRequestPayload
 from openg2p_registry_core.services import G2PRegisterDomainService
 
 from openg2p_registry_participant_extension import contact_uniqueness
@@ -49,7 +50,7 @@ ORG = {"internal_record_id": "org-1", "functional_record_id": "ORG-1000000001", 
 
 def person(n, status="ACTIVE", **more):
     values = {"internal_record_id": f"rec-{n}", "functional_record_id": f"PS-{n}", "record_status": status,
-              "organisation_id": "ORG-1000000001", "email": f"p{n}@bank.test", "mobile_number": f"091100000{n}",
+              "record_name": f"Person {n}", "organisation_id": "ORG-1000000001", "email": f"p{n}@bank.test", "mobile_number": f"091100000{n}",
               "created_by": "operator", "last_approved_by": "approver"}
     return G2PRegisterStaff(**{**values, **more})
 
@@ -57,6 +58,7 @@ def person(n, status="ACTIVE", **more):
 def change(status=None, item=None):
     request = types.SimpleNamespace(
         change_request_id="CR-1", internal_record_id="org-1", change_request_source="STAFF_PORTAL",
+        source_partner_id="Registry Staff Portal UI", awe_request_id="AWE-1", awe_request_status_summary="approved-stage2",
         created_by="operator", created_at=WHEN, approved_by="supervisor", approved_at=WHEN)
     rows = [item or {"edit_action": "UPDATE", "record_status": status}]
     return request, types.SimpleNamespace(change_payload=rows)
@@ -112,6 +114,15 @@ class Session:
     def add(self, row):
         self.added.append(row)
 
+    def of(self, model):
+        return [row for row in self.added if isinstance(row, model)]
+
+    def history(self):
+        """Each history row's status, with the organisation's change request that its own one names."""
+        payloads = {p.change_request_id: p.change_payload[0] for p in self.of(G2PRegisterChangeRequestPayload)}
+        return [(row.record_status, payloads[row.change_request_id][follow.WITH_CHANGE])
+                for row in self.of(G2PRegisterHistoryStaff)]
+
 
 def organisation_changed(status, people, **more):
     request, payload = change(status, more.pop("item", None))
@@ -131,12 +142,30 @@ class TheOrganisationIsMadeInactiveTests(unittest.TestCase):
             self.assertEqual((staff.record_status, staff.record_status_reason, staff.last_approved_at, staff.last_approved_by),
                              ("INACTIVE", "Their organisation ORG-1000000001 was made Inactive: MOU ended", WHEN, "supervisor"))
 
-    def test_each_has_a_history_row_with_the_organisations_change(self):
-        row, = organisation_changed("INACTIVE", [person(1)]).added
-        self.assertIsInstance(row, G2PRegisterHistoryStaff)
-        self.assertEqual((row.internal_record_id, row.change_request_id, row.section_id, row.tab_id, row.record_status),
-                         ("rec-1", "CR-1", "staff_record_section_00", "staff_details_tab", "INACTIVE"))
-        self.assertEqual((row.created_by, row.approved_by, row.approved_at), ("operator", "supervisor", WHEN))
+    def test_each_has_a_history_row_and_an_approved_change_request_of_their_own(self):
+        session = organisation_changed("INACTIVE", [person(1), person(2)])
+        rows, requests = session.of(G2PRegisterHistoryStaff), session.of(G2PRegisterChangeRequest)
+        self.assertEqual([r.change_request_id for r in rows], [r.change_request_id for r in requests])
+        self.assertEqual(len({r.change_request_id for r in requests} - {"CR-1"}), 2)
+        self.assertEqual(session.history(), [("INACTIVE", "CR-1")] * 2)
+        for made in (rows[0], requests[0]):
+            self.assertEqual((made.internal_record_id, made.section_id, made.tab_id, made.record_name),
+                             ("rec-1", "staff_record_section_00", "staff_details_tab", "Person 1"))
+            self.assertEqual((made.created_by, made.approved_by, made.approved_at), ("operator", "supervisor", WHEN))
+        request = requests[0]
+        # Nothing waits for it: no approval, and no duplicate check.
+        self.assertEqual((request.approval_status, request.deduplication_register_status,
+                          request.deduplication_change_request_status), ("APPROVED", "COMPLETED", "COMPLETED"))
+        # The page shows the organisation's approvers.
+        self.assertEqual((request.awe_request_id, request.awe_request_status_summary), ("AWE-1", "approved-stage2"))
+
+    def test_the_change_request_has_the_values_the_version_history_shows(self):
+        item = organisation_changed("INACTIVE", [person(1)]).of(G2PRegisterChangeRequestPayload)[0].change_payload[0]
+        self.assertEqual((item["internal_record_id"], item["functional_record_id"], item["record_name"], item["record_status"],
+                          item["record_status_reason"], item["last_approved_at"]),
+                         ("rec-1", "PS-1", "Person 1", "INACTIVE",
+                          "Their organisation ORG-1000000001 was made Inactive: MOU ended", WHEN.isoformat()))
+        json.dumps(item)
 
     def test_the_reason_fits_the_registers_limit(self):
         self.assertEqual(len(follow.closed_reason("ORG-1000000001", "a" * 200)), 200)
@@ -155,11 +184,12 @@ class TheOrganisationIsActiveAgainTests(unittest.TestCase):
         session = organisation_changed("ACTIVE", [staff])
         self.assertIn(follow.STAFF_CLOSED_WITH_IT, session.queries)
         self.assertEqual((staff.record_status, staff.record_status_reason), ("ACTIVE", None))
-        self.assertEqual([row.record_status for row in session.added], ["ACTIVE"])
+        self.assertEqual(session.history(), [("ACTIVE", "CR-1")])
 
     def test_only_those_whose_last_status_change_is_the_organisations(self):
         query = " ".join(follow.STAFF_CLOSED_WITH_IT.split())
         self.assertIn("ORDER BY h.approved_at DESC LIMIT 1 ) last ON last.record_status = 'INACTIVE'", query)
+        self.assertIn("cr.change_request_id = p.change_payload -> 0 ->> 'organisation_change_request_id'", query)
         self.assertIn("cr.section_register_id = :register AND cr.internal_record_id = o.internal_record_id", query)
 
     def test_someone_whose_phone_was_taken_stays_inactive_and_the_record_says_why(self):
@@ -168,8 +198,8 @@ class TheOrganisationIsActiveAgainTests(unittest.TestCase):
             session = organisation_changed("ACTIVE", [staff], owner=("PS-9", None))
         self.assertEqual(staff.record_status, "INACTIVE")
         self.assertIn("is now registered as PS-9", staff.record_status_reason)
-        # The row carries the organisation's change, so the next time it is made Active they are tried again.
-        self.assertEqual([(r.record_status, r.change_request_id) for r in session.added], [("INACTIVE", "CR-1")])
+        # Their change names the organisation's, so the next time it is made Active they are tried again.
+        self.assertEqual(session.history(), [("INACTIVE", "CR-1")])
 
     def test_an_inactive_holder_does_not_keep_them_out(self):
         staff = person(1, "INACTIVE")
@@ -178,13 +208,21 @@ class TheOrganisationIsActiveAgainTests(unittest.TestCase):
 
 
 class LateApprovalTests(unittest.TestCase):
-    CLOSING = {"change_request_id": "CR-0", "change_request_source": "STAFF_PORTAL"}
+    CLOSING = types.SimpleNamespace(change_request_id="CR-0", change_request_source="STAFF_PORTAL")
 
     def test_someone_added_after_the_organisation_closed_is_inactive_with_it(self):
-        staff, session = person(1), Session(organisation=ORG, closing=self.CLOSING)
+        staff = person(1, functional_record_id="TEMP-1")
+        session = Session(organisation=ORG, closing=self.CLOSING)
         asyncio.run(follow.staff_added(staff, session))
         self.assertEqual(staff.record_status, "INACTIVE")
-        self.assertEqual([(r.record_status, r.change_request_id) for r in session.added], [("INACTIVE", "CR-0")])
+        self.assertEqual(session.history(), [("INACTIVE", "CR-0")])
+        item = session.of(G2PRegisterChangeRequestPayload)[0].change_payload[0]
+        self.assertIsNone(item["functional_record_id"], "not the temporary number")
+
+    def test_someone_added_to_an_organisation_that_was_never_active_is_inactive_too(self):
+        staff, session = person(1), Session(organisation=ORG)
+        asyncio.run(follow.staff_added(staff, session))
+        self.assertEqual(session.history(), [("INACTIVE", None)])
 
     def test_someone_added_to_an_active_organisation_is_left_alone(self):
         for organisation in ({**ORG, "record_status": "ACTIVE"}, None):
