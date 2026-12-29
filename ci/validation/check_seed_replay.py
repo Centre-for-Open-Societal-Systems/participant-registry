@@ -4,8 +4,9 @@ The seed job runs psql with ON_ERROR_STOP off, so a broken statement deploys wit
 it fails. Takes the files the db-seed image ships, after the staff API image's own migration. Does
 not touch any existing database. awe_meta_data/ belongs to the AWE database and is not run.
 
-On the same tables it then runs the worker's statement that links a bank's first Bank Admin to the
-bank (organisation_link.py), in both orders the two ID tasks can finish, and the two that pick what gets
+On the same tables it then runs the worker's statements that give a bank's first Bank Admin the bank's
+ID, in both orders the two ID tasks can finish, and everyone else the link to their organisation
+(organisation_link.py), and the two that pick what gets
 a partner (partner_setup.py) and an account (keycloak_users.py): a bank's only.
 """
 from __future__ import annotations
@@ -65,6 +66,34 @@ def check_first_admin_link(psql, fill_sql: str) -> None:
     psql(f"UPDATE g2p_register_staffs SET organisation_id = 'TEMP-{bank}' WHERE internal_record_id = '{admin}'")
     psql(f"UPDATE g2p_register_staffs SET organisation_id = '{org}' WHERE internal_record_id = '{other_admin}'")
     expect("a temporary ID copied before", org, org)
+
+
+def check_staff_link(psql, link_sql: str) -> None:
+    """Staff registered with an ORG- ID get the link to that organisation; a link that is there is kept."""
+    psql("DELETE FROM g2p_register_staffs; DELETE FROM g2p_register_organisations")
+    bank, other_bank = str(uuid.uuid4()), str(uuid.uuid4())
+    common = "'test', 'ACTIVE', 'test', now(), 'test', now()"
+    columns = "search_text, record_status, created_by, created_at, last_approved_by, last_approved_at"
+    for record, org in ((bank, "ORG-3000000001"), (other_bank, "TEMP-3000000002")):
+        psql(f"INSERT INTO g2p_register_organisations (internal_record_id, functional_record_id, {columns}) "
+             f"VALUES ('{record}', '{org}', {common})")
+    # What the record holds before (ORG- ID, link), and the link it must have after.
+    cases = {
+        "no link": ("'ORG-3000000001'", "NULL", bank), "an empty link": ("'ORG-3000000001'", "''", bank),
+        "another link": ("'ORG-3000000001'", f"'{other_bank}'", other_bank),
+        "a temporary ID": ("'TEMP-3000000002'", "NULL", ""), "an unknown ID": ("'ORG-3999999999'", "NULL", ""),
+        "no ID": ("NULL", "NULL", ""),
+    }
+    for number, (org, link, _) in enumerate(cases.values()):
+        psql(f"INSERT INTO g2p_register_staffs (internal_record_id, functional_record_id, organisation_id, "
+             f"link_internal_record_id, {columns}) VALUES ('staff-{number}', 'PS-300000000{number}', {org}, {link}, {common})")
+    for run in ("first", "second"):
+        psql(link_sql)
+        for number, (case, (_, _, wanted)) in enumerate(cases.items()):
+            found = psql("SELECT coalesce(link_internal_record_id, '') FROM g2p_register_staffs "
+                         f"WHERE internal_record_id = 'staff-{number}'").strip()
+            if found != wanted:
+                raise RuntimeError(f"Staff link, {case}, {run} run: {found!r}, not {wanted!r}")
 
 
 # The worker's own tables and the statements that pick what is due, with values in place of their parameters.
@@ -157,11 +186,15 @@ def main() -> None:
             raise RuntimeError(f"A second seed run changed: {', '.join(changed)}")
         print(f"seed replay PASS: {len(files)} files, run twice; {len(second)} tables, none changed by the second run")
 
-        # The statement of the image under test, as the worker runs it.
+        # The statements of the image under test, as the worker runs them.
         check_first_admin_link(psql, command(
             "docker", "run", "--rm", "--entrypoint", "python", API_IMAGE, "-c",
             "from openg2p_registry_participant_extension.organisation_link import FILL_SQL; print(FILL_SQL)"))
         print("first Bank Admin link PASS: the bank's ORG- ID in both orders, never its temporary ID")
+        check_staff_link(psql, command(
+            "docker", "run", "--rm", "--entrypoint", "python", API_IMAGE, "-c",
+            "from openg2p_registry_participant_extension.organisation_link import LINK_SQL; print(LINK_SQL)"))
+        print("staff link PASS: linked by the ORG- ID, never over a link or by a temporary ID")
         check_only_banks(psql, command("docker", "run", "--rm", "--entrypoint", "python", API_IMAGE, "-c", PICKS))
         print("banks only PASS: another type of organisation gets no partner, and its staff no account")
     finally:

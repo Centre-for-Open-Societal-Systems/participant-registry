@@ -36,7 +36,7 @@ class G2PStaff:
 
     # The ORG- ID of the organisation the person acts for; it does not change (another bank is a new record).
     # A bank's first Bank Admin, entered with the bank, is linked to it by link_internal_record_id instead, and
-    # gets the ORG- ID once the organisation has one (organisation_link.py).
+    # gets the ORG- ID once the organisation has one. Everyone else gets the link from it (organisation_link.py).
     organisation_id: Mapped[str] = mapped_column(String, nullable=True, index=True)
     # BANK_ADMIN, BANK_AGENT or BANK_HELPDESK: the role inside that organisation.
     role: Mapped[str] = mapped_column(String, nullable=True, index=True)

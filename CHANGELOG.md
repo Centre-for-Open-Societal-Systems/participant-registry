@@ -6,6 +6,10 @@ Notable changes to the Participant Registry, newest first, in the format of
 
 ## [Unreleased]
 
+### Added
+
+- An organisation's record page has a Staff tab: its people, Active and Inactive, in a read-only table.
+
 ### Changed
 
 - An organisation made Inactive takes its active staff with it, in the same approval, and their sign-ins are closed.
@@ -21,6 +25,9 @@ Notable changes to the Participant Registry, newest first, in the format of
 - A staff member who was approved, or made Active, after their organisation was made Inactive could be left Active with
   an open account. A new one is now written as Inactive, a change to Active is refused, and the worker never leaves an
   account open while its organisation is not active.
+- Staff registered with an `ORG-` ID were not linked to their organisation's record, so an export of organisations
+  left them out. The worker now fills in the link after it gives a record its ID, and when it starts, for those
+  registered before (`organisation_link.py`).
 
 ## [0.1.1] - 2026-12-28
 
