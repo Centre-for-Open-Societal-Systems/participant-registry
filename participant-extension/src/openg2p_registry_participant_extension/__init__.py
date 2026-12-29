@@ -25,11 +25,13 @@ if "openg2p_registry_celery_worker" in _sys.modules:
         install_da_intake_guard()
 
     # After the platform's task that gives a record its ID, in this order:
-    # a first Bank Admin entered with the bank gets the bank's ORG- ID
+    # a first Bank Admin entered with the bank gets the bank's ORG- ID, and a
+    # person registered with an ORG- ID the link to that organisation
     # (organisation_link.py); an approved organisation is set up as a partner
     # and gets its partner_id (partner_setup.py); each staff member of a set-up
-    # organisation gets their Keycloak account (keycloak_users.py). Partner
-    # setup and the accounts also run on a timer, for what failed. Each is off
+    # organisation gets their Keycloak account (keycloak_users.py). The link
+    # also runs when the worker starts, for the staff registered before it.
+    # Partner setup and the accounts also run on a timer, for what failed. Each is off
     # unless switched on (PARTNER_SETUP_ENABLED, STAFF_KEYCLOAK_USERS_ENABLED).
     from celery.signals import task_postrun as _task_postrun
     from celery.signals import worker_ready as _worker_ready
@@ -48,7 +50,8 @@ if "openg2p_registry_celery_worker" in _sys.modules:
 
     @_worker_ready.connect(weak=False)
     def _retry_timers(**_kwargs):
-        from . import keycloak_users, partner_setup
+        from . import keycloak_users, organisation_link, partner_setup
 
+        organisation_link.run_quietly()
         partner_setup.start_retry_timer()
         keycloak_users.start_retry_timer()

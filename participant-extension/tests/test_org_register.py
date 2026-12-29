@@ -22,11 +22,11 @@ STAFF = "9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10"
 STAFF_SERVICE = (SRC / "register_domain" / "services" / "g2p_register_domain_service_staff.py").read_text()
 
 # The JSON values of the file, in the order they are written: the three list schemas of the register, the five
-# sections of the organisation, the Bank Admin section (a Staff register section), then the labels.
+# sections of the organisation, the Bank Admin and the staff sections (Staff register sections), then the labels.
 BLOCKS = [json.loads(text) for text in re.findall(r"\$org\$(.*?)\$org\$", SQL, re.S)]
 DEDUPLICATE, SEARCH_RESULT, FILTERS = BLOCKS[:3]
-RECORD, IDENTITY, ADDRESS, CONTACT, DOCUMENTS, ADMIN = BLOCKS[3:9]
-LABELS = BLOCKS[9]
+RECORD, IDENTITY, ADDRESS, CONTACT, DOCUMENTS, ADMIN, STAFF_LIST = BLOCKS[3:10]
+LABELS = BLOCKS[10]
 
 
 def walk(node):
@@ -58,10 +58,11 @@ def service_constant(name: str, source: str = SERVICE):
 
 
 class FileTests(unittest.TestCase):
-    def test_the_file_holds_three_list_schemas_six_sections_and_the_labels(self):
-        self.assertEqual(len(BLOCKS), 10)
-        self.assertEqual([s["section-id"] for s in (RECORD, IDENTITY, ADDRESS, CONTACT, DOCUMENTS, ADMIN)],
-                         ["org_record", "org_identity", "org_address", "org_contact", "org_documents", "org_admin"])
+    def test_the_file_holds_three_list_schemas_seven_sections_and_the_labels(self):
+        self.assertEqual(len(BLOCKS), 11)
+        self.assertEqual([s["section-id"] for s in (RECORD, IDENTITY, ADDRESS, CONTACT, DOCUMENTS, ADMIN, STAFF_LIST)],
+                         ["org_record", "org_identity", "org_address", "org_contact", "org_documents", "org_admin",
+                          "org_staff"])
 
     def test_every_insert_can_run_again(self):
         self.assertEqual(SQL.count("INSERT INTO"), SQL.count("ON CONFLICT"))
@@ -191,6 +192,38 @@ class BankAdminSectionTests(unittest.TestCase):
         required = {w["widget-id"] for w in widgets(ADMIN) if w.get("widget-required")}
         self.assertEqual(required, {"admin_first_name", "admin_middle_name", "admin_gender", "admin_language",
                                     "admin_role", "admin_email", "admin_mobile_number"})
+
+
+class StaffTabTests(unittest.TestCase):
+    """The Staff tab of the record page: the organisation's people, read-only."""
+
+    TABLE = widget(STAFF_LIST, "organisation_staff")
+
+    def test_the_tab_holds_only_the_staff_list_and_the_form_does_not(self):
+        self.assertIn(f"('org_staff_tab','{ORG}','org_staff',1,'TRUE')", SQL)
+        self.assertEqual(LABELS["org_staff"], "Staff")
+        # Once as the section, once on the tab: not on the intake form.
+        self.assertEqual(re.findall(r"^\('.*'org_staff_section_06'.*$", SQL, re.M),
+                         [f"('{ORG}','org_staff_section_06','{STAFF}',FALSE,'org_staff',"
+                          "'Staff of the organisation (Staff register records, read-only)',FALSE,0,TRUE,0,",
+                          f"('org_tab_section_staff','{ORG}','org_staff_tab','org_staff_section_06',5)"])
+
+    def test_the_table_lists_the_linked_staff_records(self):
+        # A list section's rows are under "<register>.records".
+        self.assertEqual(self.TABLE["widget-data-path"], f"{STAFF}.records")
+        self.assertEqual([c["column-key"] for c in self.TABLE["widget-data-columns"]],
+                         ["record_name", "functional_record_id", "record_status", "role", "email", "mobile_number",
+                          "woreda_name"])
+
+    def test_nothing_can_be_changed_in_it(self):
+        self.assertTrue(self.TABLE["widget-readonly"])
+        self.assertEqual(set(self.TABLE["widget-data-operations"].values()), {False})
+        self.assertTrue(STAFF_LIST["section-hide-edit-button"])
+
+    def test_the_roles_are_the_staff_registers(self):
+        role = next(c for c in self.TABLE["widget-data-columns"] if c["column-key"] == "role")
+        self.assertEqual({o["value"]: o["label"] for o in role["widget-data-source"]["options"]},
+                         service_constant("ROLES", STAFF_SERVICE))
 
 
 class ApprovalTests(unittest.TestCase):

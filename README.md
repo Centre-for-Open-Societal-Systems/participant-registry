@@ -116,7 +116,12 @@ section saves into the Staff register, whose master register is the
 Organisation register, so the platform links the admin to the organisation of
 the same submission. One approval approves both. The admin gets a `PS-` ID, and
 the bank's `ORG-` ID once the bank has one (`organisation_link.py`, run by the
-worker after the ID tasks).
+worker after the ID tasks). Everyone registered with an `ORG-` ID instead gets
+the link the same way, so all of an organisation's staff are linked to it.
+
+The Staff tab of the record page lists them, Active and Inactive, read-only: the
+platform's own table, filled by that link. People are added and changed in the
+Staff register.
 
 ## The Staff register
 

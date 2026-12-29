@@ -811,9 +811,145 @@ ON CONFLICT ("section_id") DO UPDATE SET
     "no_of_verifications_required" = EXCLUDED."no_of_verifications_required", "is_list" = EXCLUDED."is_list",
     "section_weightage" = EXCLUDED."section_weightage", "section_ui_schema" = EXCLUDED."section_ui_schema";
 
--- 4. Record page: tab and its sections
+-- The organisation's staff, Active and Inactive: a read-only table of the Staff register's records linked to
+-- it (link_internal_record_id, filled in by organisation_link.py). On the record page only. A person is
+-- added and changed in the Staff register.
+INSERT INTO "public"."g2p_register_sections" ("register_id","section_id","section_register_id","is_core_section","section_mnemonic","section_description","documents_required","no_of_verifications_required","is_list","section_weightage","section_ui_schema","cr_auto_approve_for_bene_portal","cr_auto_approve_for_agent_portal","cr_auto_approve_for_staff_portal","cr_auto_approve_for_partner") VALUES
+('8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','org_staff_section_06','9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10',FALSE,'org_staff','Staff of the organisation (Staff register records, read-only)',FALSE,0,TRUE,0,
+$org${
+ "panels": [
+  {
+   "widgets": [
+    {
+     "widget": "dialog-table",
+     "widget-id": "organisation_staff",
+     "widget-type": "table",
+     "widget-label": "Staff",
+     "widget-readonly": true,
+     "widget-required": false,
+     "widget-data-path": "9c4f5a1b-7d0e-4f6a-8b5c-1e8d4b0f6c10.records",
+     "widget-data-operations": {
+      "add": false,
+      "edit": false,
+      "remove": false
+     },
+     "widget-data-columns": [
+      {
+       "widget": "text",
+       "column-key": "record_name",
+       "widget-type": "input",
+       "widget-label": "Name",
+       "widget-readonly": true,
+       "widget-required": false,
+       "widget-data-path": "record_name"
+      },
+      {
+       "widget": "text",
+       "column-key": "functional_record_id",
+       "widget-type": "input",
+       "widget-label": "Staff ID",
+       "widget-readonly": true,
+       "widget-required": false,
+       "widget-data-path": "functional_record_id"
+      },
+      {
+       "widget": "select",
+       "column-key": "record_status",
+       "widget-type": "input",
+       "widget-label": "Record status",
+       "widget-readonly": true,
+       "widget-required": false,
+       "widget-data-path": "record_status",
+       "widget-data-source": {
+        "type": "static",
+        "options": [
+         {
+          "label": "Active",
+          "value": "ACTIVE"
+         },
+         {
+          "label": "Inactive",
+          "value": "INACTIVE"
+         }
+        ]
+       }
+      },
+      {
+       "widget": "select",
+       "column-key": "role",
+       "widget-type": "input",
+       "widget-label": "Role",
+       "widget-readonly": true,
+       "widget-required": false,
+       "widget-data-path": "role",
+       "widget-data-source": {
+        "type": "static",
+        "options": [
+         {
+          "label": "Bank Admin",
+          "value": "BANK_ADMIN"
+         },
+         {
+          "label": "Bank Agent",
+          "value": "BANK_AGENT"
+         },
+         {
+          "label": "Bank Helpdesk",
+          "value": "BANK_HELPDESK"
+         }
+        ]
+       }
+      },
+      {
+       "widget": "text",
+       "column-key": "email",
+       "widget-type": "input",
+       "widget-label": "Work email",
+       "widget-readonly": true,
+       "widget-required": false,
+       "widget-data-path": "email"
+      },
+      {
+       "widget": "text",
+       "column-key": "mobile_number",
+       "widget-type": "input",
+       "widget-label": "Phone number",
+       "widget-readonly": true,
+       "widget-required": false,
+       "widget-data-path": "mobile_number"
+      },
+      {
+       "widget": "text",
+       "column-key": "woreda_name",
+       "widget-type": "input",
+       "widget-label": "Woreda",
+       "widget-readonly": true,
+       "widget-required": false,
+       "widget-data-path": "woreda_name"
+      }
+     ]
+    }
+   ],
+   "panel-id": "panel_org_staff",
+   "panel-orientation": "vertical"
+  }
+ ],
+ "section-id": "org_staff",
+ "section-title": "Staff",
+ "section-editable": false,
+ "section-hide-edit-button": true
+}$org$::jsonb,
+FALSE,FALSE,FALSE,FALSE)
+ON CONFLICT ("section_id") DO UPDATE SET
+    "is_core_section" = EXCLUDED."is_core_section", "section_mnemonic" = EXCLUDED."section_mnemonic",
+    "section_description" = EXCLUDED."section_description", "documents_required" = EXCLUDED."documents_required",
+    "no_of_verifications_required" = EXCLUDED."no_of_verifications_required", "is_list" = EXCLUDED."is_list",
+    "section_weightage" = EXCLUDED."section_weightage", "section_ui_schema" = EXCLUDED."section_ui_schema";
+
+-- 4. Record page: tabs and their sections
 INSERT INTO "public"."g2p_register_ui_tabs" ("tab_id","register_id","tab_label","tab_order","is_active") VALUES
-('org_details_tab','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','org_details',0,'TRUE')
+('org_details_tab','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','org_details',0,'TRUE'),
+('org_staff_tab','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','org_staff',1,'TRUE')
 ON CONFLICT ("tab_id") DO UPDATE SET "tab_label" = EXCLUDED."tab_label", "tab_order" = EXCLUDED."tab_order", "is_active" = EXCLUDED."is_active";
 
 INSERT INTO "public"."g2p_register_ui_tab_sections" ("tab_section_id","register_id","tab_id","section_id","section_order") VALUES
@@ -821,7 +957,8 @@ INSERT INTO "public"."g2p_register_ui_tab_sections" ("tab_section_id","register_
 ('org_tab_section_identity','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','org_details_tab','org_identity_section_01',10),
 ('org_tab_section_address','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','org_details_tab','org_address_section_02',15),
 ('org_tab_section_contact','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','org_details_tab','org_contact_section_03',20),
-('org_tab_section_documents','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','org_details_tab','org_documents_section_04',25)
+('org_tab_section_documents','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','org_details_tab','org_documents_section_04',25),
+('org_tab_section_staff','8b3e4f0a-6c9d-4e5f-9f4b-0d7c3a9e5b10','org_staff_tab','org_staff_section_06',5)
 ON CONFLICT ("tab_section_id") DO UPDATE SET
     "tab_id" = EXCLUDED."tab_id", "section_id" = EXCLUDED."section_id", "section_order" = EXCLUDED."section_order";
 
@@ -863,6 +1000,7 @@ SET "domain_translation" = (COALESCE("domain_translation"::jsonb, '{}'::jsonb) |
 $org${
  "organisation": "Organisations",
  "org_details": "Details",
+ "org_staff": "Staff",
  "functional_record_id_organisation": "Organisation ID",
  "legal_name": "Legal name",
  "brand_name": "Brand name",
