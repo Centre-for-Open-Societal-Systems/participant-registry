@@ -6,6 +6,8 @@ Notable changes to the Participant Registry, newest first, in the format of
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-30
+
 ### Added
 
 - An organisation's record page has a Staff tab: its people, Active and Inactive, in a read-only table.
