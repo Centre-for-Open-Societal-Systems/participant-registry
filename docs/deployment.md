@@ -57,6 +57,17 @@ from the same tree: the same image digests under an rc version, deployed with oa
 and the staging values (`participant-registry.yaml`). If develop never built the tree, the build fails, so staging only runs
 what New Dev ran first.
 
+### Promote button
+
+In Actions, run **Promote branch** and pick `develop to staging` or `staging to main`. It moves the target branch to the
+newest commit of the source branch, without a pull request or a merge commit. It never forces.
+
+- It refuses when a check of that commit is missing, running or red, and names it.
+- It refuses when the target branch has commits that the source branch lacks, and lists them. Merge the target branch
+  back into the source branch first, with a merge commit.
+- With nothing to promote it says so and ends green.
+- The move starts no GitHub workflow that runs on a push. The checks of the commit are the ones it already has.
+
 ### Production
 
 Production is ATI's oan-cluster. Nothing reaches it on a merge: a separate operator job
