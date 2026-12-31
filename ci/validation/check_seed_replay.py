@@ -8,6 +8,8 @@ On the same tables it then runs the worker's statements that give a bank's first
 ID, in both orders the two ID tasks can finish, and everyone else the link to their organisation
 (organisation_link.py), and the two that pick what gets
 a partner (partner_setup.py) and an account (keycloak_users.py): a bank's only.
+
+The same server then serves the Celery worker's database connection test, which runs in the celery image.
 """
 from __future__ import annotations
 
@@ -20,6 +22,8 @@ import uuid
 
 API_IMAGE = os.environ.get("SEED_REPLAY_API_IMAGE", "registry/staff-api:ci")
 SEED_IMAGE = os.environ.get("SEED_REPLAY_SEED_IMAGE", "registry/db-seed:ci")
+WORKER_IMAGE = "registry/celery:ci"
+ROOT = Path(__file__).resolve().parents[2]
 DATABASE = "seed_replay"
 
 
@@ -126,6 +130,20 @@ def check_only_banks(psql, picks: str) -> None:
             raise RuntimeError(f"Banks only, {what}: picked {picked}, not only the {wanted} {ids[wanted]}")
 
 
+def check_worker_connections(network: str, database: str) -> None:
+    """The worker's tasks one after another in one process, on a database of their own in the same server."""
+    command("docker", "build", "--quiet", "--load", "-f", str(ROOT / "docker/celery/Dockerfile"), "-t", WORKER_IMAGE,
+            str(ROOT))
+    run = subprocess.run(
+        ["docker", "run", "--rm", "--network", network, "-v", f"{ROOT}:/repo:ro", "--entrypoint", "python",
+         "-e", f"PARTICIPANT_TEST_DATABASE_URL=postgresql+asyncpg://postgres:unused@{database}/postgres", WORKER_IMAGE,
+         "/repo/participant-extension/tests/test_worker_database_connections.py"], capture_output=True, text=True)
+    output = run.stdout + run.stderr
+    if run.returncode or "Ran 1 test" not in output or "skipped" in output:
+        raise RuntimeError(output[-8000:])
+    print(output)
+
+
 def main() -> None:
     name = f"da-seed-replay-{uuid.uuid4().hex[:10]}"
     database, container = f"{name}-db", f"{name}-seed"
@@ -197,6 +215,7 @@ def main() -> None:
         print("staff link PASS: linked by the ORG- ID, never over a link or by a temporary ID")
         check_only_banks(psql, command("docker", "run", "--rm", "--entrypoint", "python", API_IMAGE, "-c", PICKS))
         print("banks only PASS: another type of organisation gets no partner, and its staff no account")
+        check_worker_connections(name, database)
     finally:
         subprocess.run(["docker", "rm", "--force", container, database], capture_output=True)
         subprocess.run(["docker", "network", "rm", name], capture_output=True)
