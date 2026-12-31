@@ -22,6 +22,7 @@ Notable changes to the Participant Registry, newest first, in the format of
 
 ### Fixed
 
+- The staff and partner APIs keep idle connections longer than the ingress and the screens do. Before, they closed them after 2 seconds, and a request sent at that moment failed.
 - A staff member who was approved, or made Active, after their organisation was made Inactive could be left Active with
   an open account. A new one is now written as Inactive, a change to Active is refused, and the worker never leaves an
   account open while its organisation is not active.
