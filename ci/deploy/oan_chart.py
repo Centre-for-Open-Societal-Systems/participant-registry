@@ -1,4 +1,4 @@
-"""Exact central chart consumer for the DA registry, following Crop Sown's verified archive contract.
+"""Exact central chart consumer for the Participant Registry, following Crop Sown's verified archive contract.
 
 No dependency resolution, local-chart fallback, extraction or environment writes.
 """
@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -13,8 +14,10 @@ import tarfile
 import urllib.request
 
 PROFILE = Path(__file__).with_name("oan-chart.json")
-# Prod (ATI's oan-cluster) deploys only a staging-channel rc that UAT ran, with ATI's values from oan-helm environments/ati.
+# Prod (ATI's oan-cluster): the chart a main build packaged, or the pinned chart for the operator actions; both with
+# ATI's values from oan-helm environments/ati, at the commit and checksums of this pin.
 PROD_PROFILE = Path(__file__).with_name("oan-chart-prod.json")
+SOURCE_CHART = Path(__file__).resolve().parents[2] / "helm/openg2p-participant-registry/Chart.yaml"
 OAN_HELM = "https://raw.githubusercontent.com/Centre-for-Open-Societal-Systems/oan-helm/"
 CENTRAL_CACHE = Path(__file__).resolve().parents[2] / ".central-charts"
 
@@ -40,7 +43,7 @@ def profiles():
     return json.loads(PROFILE.read_text(encoding="utf-8"))
 
 def validate_pin(pin):
-    if not re.fullmatch(r"https://raw\.githubusercontent\.com/Centre-for-Open-Societal-Systems/oan-helm/[0-9a-f]{40}/repository/(?:staging/)?",pin["repository"]):
+    if not re.fullmatch(r"https://raw\.githubusercontent\.com/Centre-for-Open-Societal-Systems/oan-helm/[0-9a-f]{40}/repository/(?:staging/|main/)?",pin["repository"]):
         raise ValueError("Central chart URL must pin an immutable COSS oan-helm commit")
     if set(pin["repository"].split("/oan-helm/")[1].split("/")[0]) == {"0"}:
         raise ValueError("Central chart pin is still a placeholder: fill in the release commit and SHA-256 from the oan-helm release")
@@ -181,9 +184,12 @@ def fetch_values(pin, destination):
     target.write_bytes(data)
     return target.resolve()
 
-# A chart of oan-helm's staging channel: <version>-staging.<n> (ATI runs 1.0.1-staging.1), or <version>-rc.<n>, the
-# line staging published before (DA's 1.0.0-rc.<n>). Both are what UAT ran; develop builds are not.
-PROD_VERSION = r"\d+\.\d+\.\d+-(?:staging|rc)\.\d+"
+# The charts the prod pin may name. From oan-helm's staging channel: <version>-staging.<n>, the staging build (the
+# first install), or <version>-rc.<n>, the line staging published before. From its main channel: <version>-main.<n>,
+# a chart a main build already deployed. Develop builds are not among them.
+STAGING_VERSION = r"\d+\.\d+\.\d+-(?:staging|rc)\.\d+"
+MAIN_VERSION = r"\d+\.\d+\.\d+-main\.\d+"
+PROD_VERSION = r"(?:%s|%s)" % (STAGING_VERSION, MAIN_VERSION)
 
 
 def prod_values_files(pin):
@@ -193,6 +199,9 @@ def prod_values_files(pin):
     commit, files = values.get("commit") or "", values.get("files") or []
     if not re.fullmatch(r"[0-9a-f]{40}", commit) or not files:
         raise ValueError("Prod values are not pinned (commit and files required)")
+    if set(commit) == {"0"}:
+        raise ValueError("Prod values pin is still a placeholder: set values.commit to the oan-helm commit that has "
+                         "ATI's values for this registry (environments/ati/values/participant-registry.yaml)")
     result = []
     for entry in files:
         path, digest = entry.get("path") or "", entry.get("sha256") or ""
@@ -213,51 +222,121 @@ def prod_hosts_check(pin):
 
 
 def validate_prod(pin):
-    """The prod pin: an rc of oan-helm's staging channel, ATI's values and cluster, and the releases it may upgrade."""
+    """The prod pin: a chart that staging ran or a main build deployed, ATI's values, and the releases it may
+    upgrade."""
     validate_chart(pin)
-    if not pin["repository"].endswith("/repository/staging/"):
-        raise ValueError("Prod must pin a chart of oan-helm's staging channel (repository/staging/)")
-    if not re.fullmatch(PROD_VERSION, pin["version"]):
-        raise ValueError("Prod must pin a staging rc (<version>-staging.<n> or <version>-rc.<n>), the chart UAT ran")
+    channel = re.search(r"/repository/(staging|main)/$", pin["repository"])
+    if not channel:
+        raise ValueError("Prod must pin a chart of oan-helm's staging or main channel (repository/staging/ or repository/main/)")
+    if not re.fullmatch(MAIN_VERSION if channel.group(1) == "main" else STAGING_VERSION, pin["version"]):
+        raise ValueError("Prod must pin a staging build (<version>-staging.<n> or <version>-rc.<n>, repository/staging/) "
+                         "or a main build (<version>-main.<n>, repository/main/)")
+    previous = pin.get("upgradeFrom")
+    if not isinstance(previous, list) or any(not isinstance(v, str) or not re.fullmatch(PROD_VERSION, v) for v in previous) \
+            or pin["version"] in previous:
+        raise ValueError("upgradeFrom must list the staging and main builds prod may run before this pin, other than the pin itself")
+    return validate_prod_target(pin)
+
+
+def validate_prod_target(pin):
+    """What a pinned chart and a built chart share: the prod release and ATI's pinned values. The cluster and its
+    credential are in helm/environments/prod/delivery.yaml (ci/environments.py)."""
     if (pin.get("environment"), pin.get("namespace"), pin.get("release")) != ("prod", "participant-registry", "participant-reg"):
         raise ValueError("Prod pin must name environment prod, namespace participant-registry and release participant-reg")
     if pin.get("promotionReady") is not True:
         raise ValueError("Prod pin must be promotion ready")
     if not re.fullmatch(r"[0-9a-f]{40}", pin.get("sourceCommit") or ""):
         raise ValueError("Prod pin must record the chart's source commit")
-    previous = pin.get("upgradeFrom")
-    if not isinstance(previous, list) or any(not isinstance(v, str) or not re.fullmatch(PROD_VERSION, v) for v in previous) \
-            or pin["version"] in previous:
-        raise ValueError("upgradeFrom must list the staging rcs prod may run before this pin, other than the pin itself")
-    cluster = pin.get("cluster") or {}
-    servers = cluster.get("apiServers")
-    if not cluster.get("kubeconfigCredential") or not isinstance(servers, list) or not servers \
-            or any(not isinstance(s, str) or not s.startswith("https://") for s in servers):
-        raise ValueError("Prod pin must name its kubeconfig credential and API servers")
     prod_values_files(pin)
     prod_hosts_check(pin)
     return pin
 
 
+def source_platform():
+    """The platform this checkout builds on: appVersion of helm/openg2p-participant-registry/Chart.yaml."""
+    match = re.search(r"""(?m)^appVersion:\s*["']?([^"'\s]+)""", SOURCE_CHART.read_text(encoding="utf-8"))
+    if not match:
+        raise ValueError("%s has no appVersion" % SOURCE_CHART.name)
+    return match.group(1)
+
+
+def built_prod_pin(path, committed, source_commit=None):
+    """The pin of a chart a main build packaged (ci/pipelines/main.groovy), which deploys it instead of the pinned one.
+
+    The chart part is read from the archive itself: its version, checksum and the commit it records. The ATI values
+    and the release stay those of the committed pin, so a values change reaches prod only through a pull request. The archive must be a main build (<version>-main.<n>) of this chart, on the platform this checkout
+    builds on and, when source_commit is given, from that commit.
+    """
+    data = Path(path).read_bytes()
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        member = archive.getmember(committed["name"] + "/Chart.yaml")
+        if not member.isfile() or member.size > 1024 * 1024:
+            raise ValueError("Invalid packaged chart metadata")
+        info = yaml_document(archive.extractfile(member))
+    if not isinstance(info, dict) or info.get("name") != committed["name"]:
+        raise ValueError("Built chart is not %s" % committed["name"])
+    version = str(info.get("version") or "")
+    if not re.fullmatch(MAIN_VERSION, version):
+        raise ValueError("Built chart %r is not a main build (<version>-main.<n>): only main delivers prod" % version)
+    recorded = str((info.get("annotations") or {}).get("oan.org/source-commit") or "")
+    if source_commit and recorded != source_commit:
+        raise ValueError("Built chart was packaged from commit %r, this checkout is %r" % (recorded, source_commit))
+    pin = {key: value for key, value in committed.items() if key not in ("promotedFrom", "upgradeFrom")}
+    pin.update(version=version, sha256=hashlib.sha256(data).hexdigest(), sourceCommit=recorded,
+               platformVersion=source_platform(), built=True)
+    return validate_prod_target(validate_chart(pin))
+
+
 def prod_profile():
-    return validate_prod(json.loads(PROD_PROFILE.read_text(encoding="utf-8"))["registry"])
+    committed = json.loads(PROD_PROFILE.read_text(encoding="utf-8"))["registry"]
+    built = os.environ.get("OAN_BUILT_CHART")
+    if built:
+        return built_prod_pin(built, committed, os.environ.get("OAN_BUILT_SOURCE_COMMIT") or None)
+    return validate_prod(committed)
+
+
+def _semver(version):
+    """Sort key of a SemVer 2.0 version: release numbers, then pre-release identifiers (a release sorts last)."""
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?", version or "")
+    if not match:
+        raise ValueError("Not a chart version: %r" % version)
+    release = tuple(int(part) for part in match.group(1, 2, 3))
+    if match.group(4) is None:
+        return release, (1,)
+    # Numeric identifiers sort numerically and before alphanumeric ones (SemVer 11.4).
+    identifiers = tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in match.group(4).split("."))
+    return release, (0, identifiers)
 
 
 def require_current(pin, metadata_text):
-    """Prod moves only between reviewed versions: the pinned one again, or up from one named in upgradeFrom.
+    """Prod is never moved to an older chart, and the pinned chart moves it only between reviewed versions.
 
-    Version order says nothing about age here: staging rcs are numbered by a Jenkins build counter that can restart,
-    and staging published an earlier <version>-rc.<n> line. So the pin names its predecessors instead.
+    A built chart (a push to main) follows the Farmer registry's rule: it must not be older than the chart prod runs,
+    by SemVer order. At the same release <version>-main.<n> sorts before <version>-staging.<n>, so main must carry a
+    higher init.yaml version than the staging build prod was installed from; the bump of each staging promotion keeps
+    it ahead. The pinned chart (operator actions) is the running one again, or names the running one in upgradeFrom:
+    there version order says nothing, because the pin may name a staging build whose Jenkins counter restarted.
     metadata_text is `helm get metadata -o json` of the running release.
     """
     text = (metadata_text or "").strip()
     if not text:
         raise ValueError("Deployment blocked: there is no prod release; the first install is oan-helm "
-                         "environments/ati/install/da.sh")
+                         "environments/ati/install/participant-registry.sh")
     running = json.loads(text)
     if running.get("chart") != pin["name"]:
         raise ValueError("Deployment blocked: the release runs chart %r, the pin names %r" % (running.get("chart"), pin["name"]))
     version = running.get("version")
+    if pin.get("built"):
+        if running.get("status") != "deployed":
+            raise ValueError("Deployment blocked: the prod release is %r, not deployed; a main build upgrades only a "
+                             "release whose last revision succeeded" % running.get("status"))
+        if _semver(pin["version"]) < _semver(version):
+            raise ValueError("Deployment blocked: prod runs %s %s, newer than this build's %s. A main build never moves "
+                             "prod to an older chart: raise version in init.yaml (the staging promotion does) and build again."
+                             % (pin["name"], version, pin["version"]))
+        if version == pin["version"]:
+            return "prod runs this build's %s %s: redeploy" % (pin["name"], version)
+        return "prod runs %s, older than this build: upgrade to %s" % (version, pin["version"])
     if version == pin["version"]:
         return "prod runs the pinned %s %s: redeploy" % (pin["name"], version)
     if version in pin["upgradeFrom"]:
@@ -267,25 +346,12 @@ def require_current(pin, metadata_text):
                      % (pin["name"], version, pin["version"], pin["upgradeFrom"]))
 
 
-def check_cluster(pin, kubeconfig_text, credential):
-    """The kubeconfig is the prod credential and reaches only ATI's API server."""
-    cluster = pin["cluster"]
-    if credential != cluster["kubeconfigCredential"]:
-        raise ValueError("Kubernetes credential belongs to another environment")
-    config = yaml_document(kubeconfig_text) or {}
-    clusters = config.get("clusters") or []
-    if len(clusters) != 1 or (clusters[0].get("cluster") or {}).get("server") not in cluster["apiServers"]:
-        raise ValueError("Kubernetes server does not match prod")
-    return "kubeconfig points at prod only"
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action",choices=("url","verify","fetch","values","prefetch","require-deployable","is-deployable","platform","version","release","namespace",
-                                          "values-files","hosts-check","require-current","check-cluster"))
+                                          "values-files","hosts-check","require-current"))
     parser.add_argument("role",choices=("registry","prod"))
     parser.add_argument("argument",nargs="?")
-    parser.add_argument("--credential")
     args = parser.parse_args()
     if args.role == "prod":
         pin = prod_profile()
@@ -298,12 +364,9 @@ def main():
         if args.action == "require-current":
             print(require_current(pin, Path(args.argument).read_text(encoding="utf-8")))
             return
-        if args.action == "check-cluster":
-            print(check_cluster(pin, Path(args.argument).read_text(encoding="utf-8"), args.credential))
-            return
         if args.action in ("values", "prefetch"):
             raise ValueError("prod values come from values-files")
-    elif args.action in ("values-files", "hosts-check", "require-current", "check-cluster"):
+    elif args.action in ("values-files", "hosts-check", "require-current"):
         raise ValueError(args.action + " is a prod action")
     else:
         pin = validate_pin(profiles()[args.role])

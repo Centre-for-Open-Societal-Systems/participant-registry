@@ -8,8 +8,8 @@
 //               uninstall), then publish the same archive to repository/develop/ of oan-helm. If the
 //               upgrade or the rollout fails, diagnostics are saved, the release is rolled back to the last
 //               deployed revision (a first install has none) and nothing is published.
-// main:         build and push only; no deploy target yet.
-// staging has its own pipeline, ci/pipelines/staging.groovy: it builds nothing and promotes.
+// staging and main have their own pipelines: ci/pipelines/staging.groovy builds nothing and promotes;
+// ci/pipelines/main.groovy builds the same images from main (ci/build/images.sh) and delivers prod.
 def call() {
     pipeline {
         // The agent that reaches the dev cluster (as the livestock pipeline uses).

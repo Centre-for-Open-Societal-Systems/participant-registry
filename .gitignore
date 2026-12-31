@@ -9,6 +9,8 @@ __pycache__/
 # Distribution / packaging
 .Python
 build/
+# Not a build output: the image build scripts, where the Farmer registry keeps them (ci/build/images.sh).
+!/ci/build/
 develop-eggs/
 dist/
 downloads/

@@ -1,6 +1,6 @@
 # Pinned central chart for the dev deploy
 
-The DA registry deploys the chart `openg2p-participant-registry` and its public dev values from
+The Participant Registry deploys the chart `openg2p-participant-registry` and its public dev values from
 oan-helm, both pinned to one immutable oan-helm commit in `oan-chart.json` and verified by
 SHA-256 before Helm sees them. There is no local chart source, no dependency update, no
 moving branch URL and no `--reuse-values`.
@@ -19,11 +19,14 @@ moving branch URL and no `--reuse-values`.
 
 ## Production pin
 
-`oan-chart-prod.json` pins what production (ATI's oan-cluster, release `participant-reg`, namespace `participant-registry`) runs:
-an rc of oan-helm's `repository/staging/` at a full commit with its SHA-256, ATI's values
-(`environments/ati/values/{domain,hosts/da,da}.yaml`) and `install/hosts-check.sh` at one oan-helm commit with their
-SHA-256, the versions production may be upgraded from (`upgradeFrom`), and the kubeconfig credential and API server.
-`deploy-prod.sh` uses it (operator actions `prod-dry-run`, `prod-deploy` on `main`); see
+`oan-chart-prod.json` pins production (ATI's oan-cluster, release `participant-reg`, namespace `participant-registry`):
+a chart of oan-helm's `repository/staging/` (a staging build) or `repository/main/` (a main build) at a full commit
+with its SHA-256, ATI's values
+(`environments/ati/values/{domain,hosts/participant-registry,participant-registry}.yaml`) and `install/hosts-check.sh` at one oan-helm commit with their
+SHA-256, and the versions the pinned chart may replace (`upgradeFrom`). The cluster and its Jenkins credential are in the
+contract `helm/environments/prod/delivery.yaml` (`ci/environments.py`), as in the Farmer registry.
+A push to `main` deploys the chart it built (`BUILT_CHART_DIR`) and takes everything but the chart from this pin; the
+operator actions `prod-dry-run` and `prod-deploy` on `main` install the pinned chart. Both run `deploy-prod.sh`; see
 [deployment](../../docs/deployment.md#production) and [prod rollback](../../docs/prod-rollback.md).
 
 Read-only checks: `python3 ci/deploy/oan_chart.py values-files prod`, `python3 ci/deploy/oan_chart.py url prod`.

@@ -1,8 +1,8 @@
 # Production rollback
 
-Production is release `participant-reg` in namespace `participant-registry` on ATI's oan-cluster, deployed by the operator actions
-on `main` ([deployment](deployment.md#production)). This page is what to do before `prod-deploy`, and when a release
-has to go back.
+Production is release `participant-reg` in namespace `participant-registry` on ATI's oan-cluster. A push to `main`
+deploys the chart that build made; the operator actions on `main` deploy the pinned chart
+([deployment](deployment.md#production)). This page is what to do before either, and when a release has to go back.
 
 ## What a Helm rollback does and does not undo
 
@@ -15,26 +15,30 @@ has to go back.
 
 So when an upgrade's startup or hooks changed the database, going back needs the database backup as well.
 
-## Before `prod-deploy`
+## Before the pull request into `main` is merged, and before `prod-deploy`
 
-1. Record the revision to return to: `helm -n participant-registry history participant-registry --max 3`. Use the last revision with
+A merge into `main` deploys without asking, so the backup comes before the merge.
+
+1. Record the revision to return to: `helm -n participant-registry history participant-reg --max 3`. Use the last revision with
    status `deployed`. A `failed` revision cannot be a rollback target.
-2. Back up `participant_registry` and `participant_registry_idgenerator` (`pg_dump -Fc` on the registry database host), with a checksum,
+2. Back up `participant_reg` and `participant_reg_idgenerator` (`pg_dump -Fc` on the registry database host), with a checksum,
    copied off the host. Note the reference.
-3. Review the changes between the running chart's source commit and the pinned one (`sourceCommit` in
-   `ci/deploy/oan-chart-prod.json`; the running one is `oan.org/source-commit` of its chart): `git log` and
+3. Review the changes between the running chart's source commit (`oan.org/source-commit` of its chart) and the one
+   to be deployed (the head of `staging` for a merge into `main`; `sourceCommit` in
+   `ci/deploy/oan-chart-prod.json` for the pinned chart): `git log` and
    `git diff --stat` of `participant-extension/src/openg2p_registry_participant_extension/{app.py,startup_migration.py,meta_data,awe_meta_data}`
    and the `CHANGELOG.md` entries between them, which name what a cluster needs first (Master Data lists, Keycloak
    settings). Mark each change as additive or one-way.
-4. Run `prod-dry-run`, then `prod-deploy` with `PROD_BACKUP_REF` set to the reference from step 2.
+4. Merge the pull request into `main`: the main build runs a server dry run, then the upgrade. For the pinned chart
+   run `prod-dry-run`, then `prod-deploy` with `PROD_BACKUP_REF` set to the reference from step 2.
 
 ## Going back
 
 | Situation | What to do |
 | --- | --- |
-| `prod-deploy` failed | `--atomic` already restored the previous revision. Check `helm -n participant-registry history participant-registry` and the pods. If the db-seed hook had started, check the one-way changes from step 3; if any ran, continue as in the last row. |
-| Deployed, bad, no one-way change | Pin the previous version again in `oan-chart-prod.json` (add the running one to `upgradeFrom`) through a pull request to `main`, then `prod-dry-run` and `prod-deploy`. In an emergency the `admin` operator may run `helm -n participant-registry rollback participant-registry <revision> --wait --timeout 15m` first, then revert the pin in git the same day. |
-| Deployed, bad, a one-way change ran | Close intake. Restore the backup from step 2, then `helm -n participant-registry rollback participant-registry <revision> --wait --timeout 15m`, then revert the pin in git. Keycloak accounts made in between stay; remove them in Keycloak if their records are gone. |
+| The deploy failed (a main build or `prod-deploy`) | `--atomic` already restored the previous revision. Check `helm -n participant-registry history participant-reg` and the pods. If the db-seed hook had started, check the one-way changes from step 3; if any ran, continue as in the last row. |
+| Deployed, bad, no one-way change | Run the operator action `prod-rollback` ([`ci/deploy/rollback-prod.sh`](../ci/deploy/rollback-prod.sh)): it returns to the newest earlier revision that ran, with that revision's chart, images and values. Then fix forward through `develop` and `staging`; the next main build must not be older than the chart production then runs. To go back to a chart that is not the previous revision, pin it in `oan-chart-prod.json` (with the running one in `upgradeFrom`) through a pull request to `main`, then `prod-dry-run` and `prod-deploy`. |
+| Deployed, bad, a one-way change ran | Close intake. Restore the backup from step 2, then run `prod-rollback` (by hand: `helm -n participant-registry rollback participant-reg <revision> --wait --timeout 15m`), then revert the change in git. Keycloak accounts made in between stay; remove them in Keycloak if their records are gone. |
 
 Do not use the "Return to this version" commands of oan-helm `releases/history/staging/`: they apply the staging
 values and `--reset-values`, which would replace ATI's settings.
@@ -42,6 +46,6 @@ values and `--reset-values`, which would replace ATI's settings.
 ## After any rollback
 
 - The running image digests equal those of the previous chart (`kubectl -n participant-registry get pods -o jsonpath=...imageID`).
-- The db-seed hook finished (`kubectl -n participant-registry logs job/participant-registry-db-seed`; the DA chart has no sanity hook),
+- The db-seed hook finished (`kubectl -n participant-registry logs job/participant-reg-db-seed`; the chart has no sanity hook),
   and a staff user can sign in at `https://participant-registry-oan.ati.gov.et`.
 - Record the rollback, the backup reference and the revisions in the release ticket.

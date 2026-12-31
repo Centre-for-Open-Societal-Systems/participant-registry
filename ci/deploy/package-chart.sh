@@ -2,12 +2,18 @@
 # Package helm/openg2p-participant-registry with this build's images into built-chart/, with
 # scripts/ci/package_chart.py of oan-helm. The deploy installs that archive and publish-chart.sh
 # publishes the same file. .build/image-digests.tsv comes from the stage Build & Push.
+# The branch decides the version (<version>-<branch>.<build>) and so the channel: develop for New Dev, main for prod.
 set -euo pipefail
 : "${BRANCH_NAME:?Jenkins sets the branch}"
 : "${ECR_REGISTRY:?Missing ECR registry}"
 : "${IMAGE_TAG:?Missing image tag}"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+# The values the chart is installed with, written as a chart annotation only.
+case "$BRANCH_NAME" in
+  main) overlay=environments/ati/values/participant-registry.yaml ;;
+  *) overlay=environments/dev/values/participant-registry.yaml ;;
+esac
 
 while IFS=$'\t' read -r component repository digest; do
   case "$component" in
@@ -32,4 +38,4 @@ python3 "$WORK/oan-helm/scripts/ci/package_chart.py" \
   --source-repository Centre-for-Open-Societal-Systems/participant-registry \
   --source-commit "$(git rev-parse HEAD)" --subject "$(git log -1 --pretty=%s)" \
   --release participant-reg --namespace participant-registry \
-  --overlay environments/dev/values/participant-registry.yaml --branch "$BRANCH_NAME"
+  --overlay "$overlay" --branch "$BRANCH_NAME"

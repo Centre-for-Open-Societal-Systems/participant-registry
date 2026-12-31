@@ -8,12 +8,13 @@ in [deploy/README.md](deploy/README.md).
 | Runner | Trigger | What it runs |
 | --- | --- | --- |
 | GitHub Actions, [`checks.yml`](../.github/workflows/checks.yml) | every push and pull request | `contracts`: `ci/validate.sh`, then the extension tests (`participant-extension/tests`) in the staff-api image built from `docker/staff-api/Dockerfile`, with a coverage report. `chart`: Helm dependency build, lint and render of `helm/openg2p-participant-registry`. |
-| Jenkins, [`Jenkinsfile`](../Jenkinsfile) | one multibranch job | `staging` branch: [`pipelines/staging.groovy`](pipelines/staging.groovy). Everything else, including pull requests: [`pipelines/dev.groovy`](pipelines/dev.groovy). |
-| Jenkins, [`Jenkinsfile.operator`](../Jenkinsfile.operator) | started by hand only, on `main`, after approval by `admin` | Operator actions `prod-dry-run`, `prod-deploy` ([`pipelines/operator.groovy`](pipelines/operator.groovy), [`pipelines/prod.groovy`](pipelines/prod.groovy), [`deploy/deploy-prod.sh`](deploy/deploy-prod.sh)). |
+| Jenkins, [`Jenkinsfile`](../Jenkinsfile) | one multibranch job | `staging` branch: [`pipelines/staging.groovy`](pipelines/staging.groovy). `main` branch: [`pipelines/main.groovy`](pipelines/main.groovy), which builds, deploys prod and publishes to oan-helm `repository/main/`. Everything else, including pull requests: [`pipelines/dev.groovy`](pipelines/dev.groovy). |
+| Jenkins, [`Jenkinsfile.operator`](../Jenkinsfile.operator) | started by hand only, on `main`, after approval by `admin` | Operator actions `prod-dry-run`, `prod-deploy`, `prod-rollback` for the pinned chart ([`pipelines/operator.groovy`](pipelines/operator.groovy), [`pipelines/prod.groovy`](pipelines/prod.groovy), [`deploy/deploy-prod.sh`](deploy/deploy-prod.sh), [`deploy/rollback-prod.sh`](deploy/rollback-prod.sh)). |
 
 `dev.groovy` checks the chart pin (`test/test_oan_chart.py` in the platform image) and runs `validate.sh` in
 `python:3.11.14-slim` (stage `Check deploy script`) before it builds and pushes the six images. Only `develop` goes on
-to package, deploy to New Dev and publish the chart. Neither `develop` nor `staging` deploys until every GitHub check
+to package, deploy to New Dev and publish the chart. `main.groovy` runs the same two checks, then builds the images
+with [`build/images.sh`](build/images.sh). None of `develop`, `staging` and `main` deploys until every GitHub check
 of the commit is green ([`deploy/require-green-checks.sh`](deploy/require-green-checks.sh)). Jenkins does not run the
 extension tests itself: they are one of those GitHub checks. The registry has no operator pipeline.
 
@@ -24,6 +25,8 @@ The offline gate. It needs no cloud credentials or network, and Jenkins mounts t
 1. `ruff check .`, with the rules in [`ruff.toml`](../ruff.toml) (below).
 2. `pytest test`, except `test/sanity`, an overlay on the platform's sanity image that runs against a deployment.
 3. `bash -n` on every shell script under `ci/` and `scripts/`.
+4. `ci/environments.py` for dev, staging and prod: each environment's contract
+   (`helm/environments/<environment>/delivery.yaml`) is the one that file expects.
 
 Run it locally from the repository root with Python 3.11 or 3.12 and the packages `checks.yml` installs:
 
@@ -63,7 +66,10 @@ entry is removed with the fix:
 
 The other tests cover the CI and deploy scripts: rollback and the pin updater (`test_deploy_ci.py`), the chart pin
 (`test_oan_chart.py`), image names (`test_image_names.py`), ECR settings (`test_ecr_repository.py`), the green-checks
-gate (`test_require_green_checks.py`) and the sample-approver password hook.
+gate (`test_require_green_checks.py`), the prod pin (`test_prod_pin.py`), the environment contracts
+(`test_environment_boundaries.py`), the prod deploy and rollback scripts run with stand-ins
+(`test_prod_deploy.py`), the main pipeline and its image script (`test_main_pipeline.py`) and the sample-approver
+password hook.
 
 ### Coverage
 
@@ -77,8 +83,10 @@ enforce no minimum. A minimum is to be agreed. The baseline on 2026-11-25, on pl
 
 | Folder | Contents |
 | --- | --- |
-| `pipelines/` | The Jenkins pipelines the `Jenkinsfile`s load, including `operator.groovy` and `prod.groovy` (operator job on `main`) |
-| `deploy/` | Chart packaging and publication, the pinned central chart, the green-checks gate |
+| `pipelines/` | The Jenkins pipelines the `Jenkinsfile`s load: `dev.groovy`, `staging.groovy`, `main.groovy` (prod), and `operator.groovy` with `prod.groovy` (operator job on `main`) |
+| `build/` | Image builds: `images.sh` builds and pushes the six images (the main build) |
+| `environments.py` | The environment contracts of `helm/environments/`: what each environment's cluster, credential, release and web address must be |
+| `deploy/` | Chart packaging and publication, the pinned central chart, the green-checks gate, the prod deploy and rollback |
 | `deploy-dev.sh` | The New Dev deploy, with rollback on failure |
 | `image_names.py`, `ecr_repository.py` | Image names and ECR repository settings |
 | `validate.sh` | The offline gate above |

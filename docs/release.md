@@ -29,10 +29,11 @@ still have the same one. See [promotion version](../ci/release/README.md).
    rollback history. If publishing fails the build is UNSTABLE: New Dev already runs it.
 2. **Merge `develop` into `staging`.** The staging build promotes the chart develop built from the same tree. It adds
    the rc tag to the same image digests, deploys to staging and publishes the rc chart. Nothing is rebuilt.
-3. **Production.** Merge `staging` into `main` by pull request. Pin the staging-channel rc UAT ran in
-   [`ci/deploy/oan-chart-prod.json`](../ci/deploy/oan-chart-prod.json), with ATI's values and `upgradeFrom`. On `main`,
-   run the operator action `prod-dry-run`. After release approval, take the database backup and run `prod-deploy`
-   with its reference ([deployment](deployment.md#production), [prod rollback](prod-rollback.md)).
+3. **Production.** After release approval, take the database backup ([prod rollback](prod-rollback.md)), then merge
+   `staging` into `main` by pull request. The main build builds the images from `main`, packages
+   `<version>-main.<n>`, dry-runs and deploys it to production, then publishes it to oan-helm `repository/main/`
+   ([deployment](deployment.md#production)). The operator actions `prod-dry-run`, `prod-deploy` and `prod-rollback`
+   stay for the chart pinned in [`ci/deploy/oan-chart-prod.json`](../ci/deploy/oan-chart-prod.json).
 
 Before step 2, add the changes to [CHANGELOG.md](../CHANGELOG.md) under a heading for the version being promoted.
 

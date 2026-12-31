@@ -1,0 +1,13 @@
+# CI environment contract, not a Helm values overlay. Contains no credentials.
+# Staging: a merge into staging promotes the chart develop built from the same tree (ci/pipelines/staging.groovy) and
+# installs it with oan-helm's environments/staging/values/participant-registry.yaml.
+environment: staging
+namespace: participant-registry
+release: participant-reg
+kubeconfigCredential: participant-registry-staging-kubeconfig
+registryHostname: participant-registry.qa.oanstaging.com
+staffIssuer: https://keycloak.qa.oanstaging.com/realms/staff
+registryDatabase: participant_reg
+idGeneratorDatabase: participant_reg_idgenerator
+apiServers:
+  - https://10.0.1.212:6443
