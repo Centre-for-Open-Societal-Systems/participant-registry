@@ -9,6 +9,15 @@ Notable changes to the Participant Registry, newest first, in the format of
 ### Added
 
 - An organisation's record page has a Staff tab: its people, Active and Inactive, in a read-only table.
+- A push to `main` delivers production, as the Farmer registry's does (`ci/pipelines/main.groovy`): it builds the
+  images from `main` as `<version>-main.<build>`, packages the chart, runs a server dry run and then the upgrade on
+  ATI's cluster, and publishes the chart to oan-helm `repository/main/`. It never installs a missing release and never
+  moves production to an older chart. Take the database backup before the pull request into `main` is merged.
+- The operator action `prod-rollback` returns production to the revision deployed before the current one
+  (`ci/deploy/rollback-prod.sh`). The database is not restored.
+- Each environment has a contract, `helm/environments/<environment>/delivery.yaml`, as in the Farmer registry: its
+  namespace, release, Jenkins credential, web address and API server. `ci/environments.py` refuses a contract that
+  differs from what it expects, and the production deploy checks the kubeconfig and the running release against it.
 
 ### Changed
 
@@ -22,6 +31,11 @@ Notable changes to the Participant Registry, newest first, in the format of
 
 ### Fixed
 
+- The production deploy still named the DA registry it was copied from: DA's chart version and checksum, DA's values,
+  DA's Jenkins credential and Secrets, and a release called `participant-registry`. It now pins this registry's
+  staging chart and ATI values (`environments/ati/values/participant-registry.yaml`), upgrades release
+  `participant-reg` with the credential `prod-participant-kubeconfig`, and checks the Secrets this chart reads. Until
+  the pin names the oan-helm commit that has those values, every production action stops.
 - The Celery worker opens a new database connection at every use. Its tasks run on separate event loops and shared
   pooled connections, so an attempt could fail with "attached to a different loop".
 - The staff and partner APIs keep idle connections longer than the ingress and the screens do. Before, they closed them after 2 seconds, and a request sent at that moment failed. The staff screens keep theirs for more than 1 hour as well.

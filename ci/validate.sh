@@ -9,3 +9,7 @@ python -m ruff check --no-cache .
 # image (checks.yml).
 python -m pytest -q -p no:cacheprovider test --ignore=test/sanity
 find ci scripts -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
+# The environment contracts (helm/environments/<environment>/delivery.yaml) are the ones ci/environments.py expects.
+python ci/environments.py dev
+python ci/environments.py staging
+python ci/environments.py prod

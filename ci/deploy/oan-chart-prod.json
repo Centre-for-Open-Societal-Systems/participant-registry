@@ -1,27 +1,23 @@
 {
   "registry": {
-    "repository": "https://raw.githubusercontent.com/Centre-for-Open-Societal-Systems/oan-helm/eb6908dd453d5e266237f2c12a309edbbdc9760f/repository/staging/",
+    "repository": "https://raw.githubusercontent.com/Centre-for-Open-Societal-Systems/oan-helm/ec9efefba9218640d2c937333299f17d31cd41e3/repository/staging/",
     "name": "openg2p-participant-registry",
-    "version": "1.0.1-staging.1",
-    "sha256": "e71fa9ad8b6dfcf308125a39e9404e8566e74ad2d3b32fc05a810bc29029ca62",
-    "sourceCommit": "16794c901ad503bf476425ddfbcf188f3b56c0b8",
-    "promotedFrom": "1.0.1-develop.3",
+    "version": "0.1.1-staging.2",
+    "sha256": "f5060b4165b8ccdc5f5a0c21f28059ad0439481b5f30f5c6bdd51c9293c652d3",
+    "sourceCommit": "50beb9a62d119123420c282eb2916ed60abdbda6",
+    "promotedFrom": "0.1.1-develop.13",
     "platformVersion": "1.2.2-rc.614",
     "promotionReady": true,
     "environment": "prod",
     "namespace": "participant-registry",
     "release": "participant-reg",
     "upgradeFrom": [],
-    "cluster": {
-      "kubeconfigCredential": "prod-da-kubeconfig",
-      "apiServers": ["https://rancher.ati.gov.et/k8s/clusters/c-m-jxz2kvq4"]
-    },
     "values": {
-      "commit": "0b34d378ef2e5ebd514b76f780e92e988d9269c4",
+      "commit": "0000000000000000000000000000000000000000",
       "files": [
         {"path": "environments/ati/values/domain.yaml", "sha256": "56c017564f20ce7c1d7596ada9059b1a37b2f372bea64639e5c875a085e03aef"},
-        {"path": "environments/ati/values/hosts/da.yaml", "sha256": "c2cbd841668f9b5f44afa074e43b296046d64dd480faa7c0c753dc3cd4dc7a23"},
-        {"path": "environments/ati/values/da.yaml", "sha256": "bb24bb11190b7390456d17b146ac5f3945df5f57ba056840cbfa73d91ad8a448"}
+        {"path": "environments/ati/values/hosts/participant-registry.yaml", "sha256": "43fb10e04fee7a134ad5cd1ebc9b76b484bf5f77669a9764816b45db3a98eb76"},
+        {"path": "environments/ati/values/participant-registry.yaml", "sha256": "ca665982b92061705761bfd850c3a58a556a25335a545be2a51890aba195ab9c"}
       ],
       "hostsCheck": {"path": "environments/ati/install/hosts-check.sh", "sha256": "426f9fbec65f5a57d7045f7873eebbcf5d87228bee853892346285201bc6771f"}
     }

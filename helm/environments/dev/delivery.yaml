@@ -1,0 +1,12 @@
+# CI environment contract, not a Helm values overlay. Contains no credentials.
+# New Dev: a develop build installs the chart it packaged (ci/deploy-dev.sh) with oan-helm's
+# environments/dev/values/participant-registry.yaml, pinned in ci/deploy/oan-chart.json.
+# The API server is not recorded here: docs/newdev-cluster-setup.md leaves its address to the cluster administrator.
+environment: dev
+namespace: participant-registry
+release: participant-reg
+kubeconfigCredential: participant-registry-newdev-kubeconfig
+registryHostname: participant-registry.development.oanstaging.com
+staffIssuer: https://keycloak.development.oanstaging.com/realms/staff
+registryDatabase: participant_reg
+idGeneratorDatabase: participant_reg_idgenerator
