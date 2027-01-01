@@ -19,7 +19,7 @@ RUN npm install
 # The sample files of the bulk uploads (Import from file -> Download sample file,
 # overrides/src/oan/sampleFiles.ts) are copied here into ./.app/public/import-templates/,
 # after npm install has materialized .app/: none while no register has a file import.
-RUN npm run build \
+RUN bash ./scripts/build-with-font-retry.sh npm run build \
  && mkdir -p /out \
  && cp -a .app/.next/standalone/. /out/ \
  && cp -a .app/public /out/public \
