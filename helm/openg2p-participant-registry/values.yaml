@@ -47,6 +47,9 @@ global:
 registry:
   staffApi:
     envVars:
+      # Seconds. The ingress keeps idle connections for 1 hour, the screens for a few seconds; this has to be longer.
+      # gunicorn's default is 2 seconds, and a request sent just when it closes the connection fails.
+      GUNICORN_CMD_ARGS: '--keep-alive 3660'
       REGISTRY_STAFF_PORTAL_API_APPLICATION_REFERENCE_FORMAT: '{DATE:%Y%b%d|upper}-{SECONDS:5}-{RAND:4}'
       REGISTRY_STAFF_PORTAL_API_AUTH_REDIS_URL: redis://commons-redis-master.commons.svc.cluster.local:6379/0
       REGISTRY_CORE_REGISTRANT_AUTH_REDIS_URL: redis://commons-redis-master.commons.svc.cluster.local:6379/0
@@ -79,6 +82,9 @@ registry:
         gateway: istio-system/development
   partnerApi:
     envVars:
+      # Seconds. The ingress keeps idle connections for 1 hour, the screens for a few seconds; this has to be longer.
+      # gunicorn's default is 2 seconds, and a request sent just when it closes the connection fails.
+      GUNICORN_CMD_ARGS: '--keep-alive 3660'
       REGISTRY_PARTNER_API_APPLICATION_REFERENCE_FORMAT: '{DATE:%Y%b%d|upper}-{SECONDS:5}-{RAND:4}'
       # DCI expression search (A2C lists an organisation's staff, and the Bank Agents of a woreda): the
       # Staff register's fields. rc.557 and later read DCI_ALLOWED_SEARCH_FIELDS; the old name
@@ -106,6 +112,11 @@ registry:
         gateway: istio-system/development
   celeryWorker:
     envVars:
+      # The worker's task modules each run their own event loop but share pooled database connections, and a
+      # connection only works on the loop that opened it: 0 replaces it at every use. The pool then logs
+      # "Exception terminating connection" often; that is expected. Remove when the platform no longer pools
+      # connections across its task loops.
+      REGISTRY_CELERY_WORKERS_DB_POOL_RECYCLE: '0'
       REGISTRY_CELERY_WORKERS_APPLICATION_REFERENCE_FORMAT: '{DATE:%Y%b%d|upper}-{SECONDS:5}-{RAND:4}'
       REGISTRY_CELERY_WORKERS_MASTER_DATA_DB_HOSTNAME: commons-postgresql.commons.svc.cluster.local
       REGISTRY_CELERY_WORKERS_MASTER_DATA_DB_PORT: '{{ .Values.global.masterDataDBPort }}'
@@ -209,6 +220,8 @@ registry:
     enabled: false
     iamPublicUrl: https://staff-iam.development.oanstaging.com
     envVars:
+      # Milliseconds. Longer than the 1 hour the ingress keeps idle connections, so it never reuses a closed one.
+      KEEP_ALIVE_TIMEOUT: '3660000'
       COOKIE_DOMAIN: .development.oanstaging.com
       IAM_URL: https://staff-iam.development.oanstaging.com
       KEYCLOAK_LOGOUT_URL: https://keycloak.development.oanstaging.com/realms/staff/protocol/openid-connect/logout
