@@ -160,17 +160,30 @@ class PartnerRealmTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("helm"), "helm not installed")
 class ChartRenderTests(unittest.TestCase):
-    def render(self, *args):
-        # Only this template with the chart's values, so it renders without the chart's dependencies (CI has none).
+    def render(self, *args, files=("values.yaml", "files/partner-realm.py", "templates/partner-realm.yaml")):
+        # Only named templates with the chart's values, so it renders without the chart's dependencies (CI has none).
         with tempfile.TemporaryDirectory() as tmp:
-            for name in ("values.yaml", "files/partner-realm.py", "templates/partner-realm.yaml"):
-                (Path(tmp) / name).parent.mkdir(exist_ok=True)
+            for name in files:
+                (Path(tmp) / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(CHART / name, Path(tmp) / name)
             (Path(tmp) / "Chart.yaml").write_text("apiVersion: v2\nname: openg2p-participant-registry\nversion: 0.0.0\n")
             result = subprocess.run(["helm", "template", "participant-reg", tmp, "-n", "participant-registry", *args],
                                     capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
+
+    def assert_non_root(self, out, expected_jobs):
+        import yaml
+        docs = [d for d in yaml.safe_load_all(out) if d and d["kind"] in ("Job", "CronJob")]
+        self.assertEqual(len(docs), expected_jobs)
+        for d in docs:
+            pod = d["spec"]["jobTemplate"]["spec"]["template"]["spec"] if d["kind"] == "CronJob" else d["spec"]["template"]["spec"]
+            self.assertIs(pod["securityContext"]["runAsNonRoot"], True, d["metadata"]["name"])
+            self.assertGreater(pod["securityContext"]["runAsUser"], 0, d["metadata"]["name"])
+            for c in (pod.get("initContainers") or []) + pod["containers"]:
+                self.assertIn("ALL", c["securityContext"]["capabilities"]["drop"], c["name"])
+                self.assertIs(c["securityContext"]["allowPrivilegeEscalation"], False, c["name"])
+                self.assertIs(c["securityContext"]["readOnlyRootFilesystem"], True, c["name"])
 
     def test_off_by_default(self):
         self.assertNotIn("partner-realm", self.render())
@@ -180,6 +193,17 @@ class ChartRenderTests(unittest.TestCase):
         self.assertIn("name: participant-reg-partner-realm", out)
         self.assertIn("def add_attributes(", out)
         self.assertIn('\\"staff_id\\":\\"Staff ID\\"', out)
+        self.assert_non_root(out, 1)
+
+    def test_helper_templates_run_non_root(self):
+        out = self.render(
+            "--set", "ecrPullSecret.enabled=true",
+            "--set-string", "ecrPullSecret.registry=123456789012.dkr.ecr.ap-south-1.amazonaws.com",
+            "--set", "registry.global.aweApproverUserPassword=check-only",
+            files=("values.yaml", "files/sample-approver-password.py", "templates/_ecr.tpl",
+                   "templates/ecr-pull-secret.yaml", "templates/sample-approver-password.yaml"),
+        )
+        self.assert_non_root(out, 3)
 
 
 if __name__ == "__main__":
