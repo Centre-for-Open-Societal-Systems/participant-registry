@@ -157,6 +157,45 @@ class PartnerRealmTests(unittest.TestCase):
         self.assertIn("the realm does not exist, left for the next upgrade", self.run_hook(wait="0.05"))
         self.assertEqual(self.state["writes"], 0)
 
+    def test_runs_non_root_in_docker_with_readonly_root(self):
+        if not shutil.which("docker"):
+            self.skipTest("docker not available")
+        import yaml
+        vals = yaml.safe_load((CHART / "values.yaml").read_text(encoding="utf-8"))["partnerRealm"]
+        pod_sc = vals["podSecurityContext"]
+        sc = vals["securityContext"]
+        self.assertIs(pod_sc["runAsNonRoot"], True)
+        self.assertGreater(pod_sc["runAsUser"], 0)
+        self.assertIn("ALL", sc["capabilities"]["drop"])
+        self.assertIs(sc["allowPrivilegeEscalation"], False)
+        self.assertIs(sc["readOnlyRootFilesystem"], True)
+        with tempfile.TemporaryDirectory() as tmp:
+            job_dir = Path(tmp) / "job"
+            job_dir.mkdir()
+            job_dir.chmod(0o755)
+            sp = job_dir / "partner_realm.py"
+            sp.write_text((CHART / "files/partner-realm.py").read_text(encoding="utf-8"), encoding="utf-8")
+            sp.chmod(0o644)
+            cmd = [
+                "docker", "run", "--rm", "--network", "host",
+                "--user", f"{pod_sc['runAsUser']}:{pod_sc['runAsGroup']}",
+                "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",
+                "-v", f"{job_dir}:/job:ro",
+                "-e", f"KEYCLOAK_URL=http://127.0.0.1:{self.server.server_port}/",
+                "-e", "KEYCLOAK_USER=admin", "-e", "KEYCLOAK_PASSWORD=not-printed",
+                "-e", "REALM=partner", "-e", "WAIT_SECONDS=5", "-e", "DELAY_SECONDS=0.01",
+                "-e", 'ATTRIBUTES={"staff_id": "Staff ID", "partner_id": "Partner ID"}',
+                "-e", 'ROLES=["PARTNER_ADMIN", "PARTNER_OPERATOR"]',
+                "-e", 'TOKEN_CLAIMS={"partner-portal": ["partner_id"]}',
+                "-e", 'CLIENT_ROLES={"a2c-service": ["A2C Bank Admin", "A2C Bank Agent"]}',
+                "--entrypoint", "python", vals["image"], "-B", "/job/partner_realm.py",
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertEqual(self.state["roles"], ["PARTNER_ADMIN", "PARTNER_OPERATOR"])
+            self.assertIn("partner_id", [m["name"] for m in self.state["mappers"]])
+            print(f"[non-root] partner-realm OK as {pod_sc['runAsUser']}:{pod_sc['runAsGroup']}; no writable mounts", flush=True)
+
 
 @unittest.skipUnless(shutil.which("helm"), "helm not installed")
 class ChartRenderTests(unittest.TestCase):

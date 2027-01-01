@@ -41,8 +41,14 @@ spec:
   activeDeadlineSeconds: {{ add (int ($c.waitSeconds | default 600)) 300 }}
   template:
     spec:
+      {{- $podSc := $c.podSecurityContext | default (dict "runAsNonRoot" true "runAsUser" 65532 "runAsGroup" 65532 "seccompProfile" (dict "type" "RuntimeDefault")) }}
+      {{- $sc := $c.securityContext | default (dict "allowPrivilegeEscalation" false "readOnlyRootFilesystem" true "capabilities" (dict "drop" (list "ALL"))) }}
       restartPolicy: Never
       automountServiceAccountToken: false
+      {{- with $podSc }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with $c.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -50,6 +56,10 @@ spec:
       containers:
         - name: partner-realm
           image: {{ $c.image | default "python:3.11.14-slim" | quote }}
+          {{- with $sc }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           command: [python, -B, /job/partner_realm.py]
           env:
             - { name: KEYCLOAK_URL, value: {{ tpl ($kc.url | default "http://commons-keycloak.commons.svc.cluster.local:80") $ | quote }} }
